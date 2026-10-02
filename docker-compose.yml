@@ -1,0 +1,17 @@
+services:
+  px4:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+
+    container_name: px4_dev
+
+    stdin_open: true
+    tty: true
+
+    volumes:
+      - .:/workspace
+
+    working_dir: /workspace/A_Testsite/PX4-Autopilot
+
+    network_mode: host
