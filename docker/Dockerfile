@@ -58,4 +58,34 @@ RUN pip3 install --break-system-packages \
     toml \
     pyyaml
 
+# PX4 python deps
+RUN pip3 install --break-system-packages \
+    pyros-genmsg jsonschema cerberus coverage nunavut pkgconfig \
+    pycryptodome pymavlink pynacl pyulog requests
+
+# ROS2 2 Gazebo bridge
+RUN apt-get update && apt-get install -y \
+    ros-jazzy-ros-gz \
+    ros-jazzy-rqt-image-view \
+    python3-colcon-common-extensions \
+    && rm -rf /var/lib/apt/lists/*
+
+# Micro XRCE-DDS Agent (PX4 2 ROS2)
+RUN git clone --depth 1 https://github.com/eProsima/Micro-XRCE-DDS-Agent.git /tmp/xrce \
+    && cmake -S /tmp/xrce -B /tmp/xrce/build -DCMAKE_BUILD_TYPE=Release \
+    && cmake --build /tmp/xrce/build -j2 \
+    && cmake --install /tmp/xrce/build \
+    && ldconfig \
+    && rm -rf /tmp/xrce
+
+# px4_msgs workspace
+RUN mkdir -p /opt/ros_ws/src && cd /opt/ros_ws/src \
+    && git clone --depth 1 https://github.com/PX4/px4_msgs.git \
+    && cd /opt/ros_ws \
+    && . /opt/ros/jazzy/setup.sh \
+    && colcon build --parallel-workers 2
+
+RUN git config --global --add safe.directory '*'
+RUN echo "source /opt/ros/jazzy/setup.bash && source /opt/ros_ws/install/setup.bash" >> /root/.bashrc
+
 WORKDIR /workspace
