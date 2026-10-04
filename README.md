@@ -16,4 +16,7 @@ export XDG_RUNTIME_DIR=/tmp/runtime-root
 ros2 run rqt_image_view rqt_image_view /world/default/model/rc_cessna_stereo_0/link/left_camera_link/sensor/left_camera/image
 
 
-
+mby
+git clone --recurse-submodules <your repo url>
+docker compose build        # ~17 min the first time
+docker compose run --rm --name px4_dev px4
