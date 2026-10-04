@@ -3,15 +3,19 @@ services:
     build:
       context: .
       dockerfile: docker/Dockerfile
-
     container_name: px4_dev
-
     stdin_open: true
     tty: true
-
+    network_mode: host
+    privileged: true
+    environment:
+      - DISPLAY=${DISPLAY}
+      - QT_X11_NO_MITSHM=1
+      - GZ_SIM_RESOURCE_PATH=/workspace/A_Testsite/models:/workspace/A_Testsite/worlds
+      - HEADLESS=${HEADLESS:-}
     volumes:
       - .:/workspace
-
+      - /tmp/.X11-unix:/tmp/.X11-unix
+      - /dev/dri:/dev/dri
     working_dir: /workspace/A_Testsite/PX4-Autopilot
-
-    network_mode: host
+    command: /workspace/A_Testsite/scripts/start.sh
