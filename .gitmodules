@@ -1,3 +1,4 @@
 [submodule "A_Testsite/PX4-Autopilot"]
 	path = A_Testsite/PX4-Autopilot
 	url = https://github.com/PX4/PX4-Autopilot.git
+	ignore = dirty
