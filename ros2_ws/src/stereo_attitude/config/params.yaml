@@ -1,0 +1,26 @@
+# Parameters of the estimation stack (estimation.launch.py).
+# Angles in rad and rates in rad/s unless the name says otherwise.
+
+imu_drift:
+  ros__parameters:
+    bias: [0.01, -0.008, 0.005]   # gyro bias step [p, q, r] when switched on (0.01 rad/s = 0.57 deg/s)
+    bias_random_walk: 0.0002      # bias random walk [rad/s/sqrt(s)]
+    start_enabled: false
+
+stereo_vision:
+  ros__parameters:
+    detector: orb                 # orb (fast, default) or sift (slower, a bit more precise)
+    n_features: 1500
+    min_features: 30              # N_min: fewer matches -> frame skipped, EKF runs on gyro only
+    baseline: 0.70                # [m], camera y = +-0.35 in model.sdf (only used for the height)
+
+attitude_ekf:
+  ros__parameters:
+    sigma_gyro: 0.002             # gyro noise per sample [rad/s]
+    sigma_bias_walk: 0.0005       # bias random walk in the filter [rad/s/sqrt(s)]
+    sigma_vision_deg: [0.3, 0.3]  # std of vision roll/pitch -> R (get it from vision_bench)
+    max_consecutive_rejects: 30   # re-initialise the attitude from vision after this many
+    publish_rate: 50.0            # [Hz]
+
+monitor:
+  ros__parameters: {}

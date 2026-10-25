@@ -7,7 +7,7 @@
 . ${R}etc/init.d/rc.fw_defaults
 
 PX4_SIMULATOR=${PX4_SIMULATOR:=gz}
-PX4_GZ_WORLD=${PX4_GZ_WORLD:=default}
+PX4_GZ_WORLD=${PX4_GZ_WORLD:=stereo_field}
 PX4_SIM_MODEL=${PX4_SIM_MODEL:=rc_cessna_stereo}
 
 param set-default SIM_GZ_EN 1
@@ -47,7 +47,11 @@ param set-default FW_W_EN 1
 param set-default MIS_TAKEOFF_ALT 30
 
 param set-default NAV_ACC_RAD 15
-param set-default NAV_DLL_ACT 2
+# No data-link-loss failsafe: lets the plane arm and fly without QGC
+# (otherwise arming is denied with "No connection to the GCS")
+param set-default NAV_DLL_ACT 0
+# Allow missions without a landing (the "line" pattern loops forever)
+param set-default MIS_TKO_LAND_REQ 0
 
 param set-default RWTO_TKOFF 1
 

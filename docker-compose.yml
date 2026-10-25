@@ -11,11 +11,19 @@ services:
     environment:
       - DISPLAY=${DISPLAY}
       - QT_X11_NO_MITSHM=1
-      - GZ_SIM_RESOURCE_PATH=/workspace/A_Testsite/models:/workspace/A_Testsite/worlds
+      - XDG_RUNTIME_DIR=/tmp/runtime-root
+      - GZ_SIM_RESOURCE_PATH=/workspace/models:/workspace/worlds
       - HEADLESS=${HEADLESS:-}
+      - PX4_GZ_WORLD=${PX4_GZ_WORLD:-stereo_field}
+      - STEREO_LOG_DIR=/workspace/logs
+      # Our FollowOrbit GUI plugin controls the camera instead of PX4's follow
+      - GZ_GUI_PLUGIN_PATH=/workspace/gz_plugins/build
+      - PX4_GZ_NO_FOLLOW=1
     volumes:
       - .:/workspace
-      - /tmp/.X11-unix:/tmp/.X11-unix
+      # X11 socket for the Gazebo GUI / rqt. On WSL (and with the snap docker,
+      # which has a private /tmp) use: export X11_SOCKET_DIR=/mnt/wslg/.X11-unix
+      - ${X11_SOCKET_DIR:-/tmp/.X11-unix}:/tmp/.X11-unix
       - /dev/dri:/dev/dri
-    working_dir: /workspace/A_Testsite/PX4-Autopilot
-    command: /workspace/A_Testsite/scripts/start.sh
+    working_dir: /workspace/PX4-Autopilot
+    command: /workspace/scripts/start.sh
