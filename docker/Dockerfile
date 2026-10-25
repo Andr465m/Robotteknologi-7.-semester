@@ -48,12 +48,18 @@ RUN apt-get update
 
 RUN apt-get install -y gz-harmonic
 
+# numpy/pandas from apt: ROS (cv_bridge) and OpenCV are built against Ubuntu's
+# numpy 1.x. A pip numpy 2 (pulled in by a new pandas) cannot replace it and
+# would break them, so pip is also told never to upgrade numpy.
+RUN apt-get update && apt-get install -y python3-numpy python3-pandas \
+    && rm -rf /var/lib/apt/lists/*
+RUN echo "numpy<2" > /etc/pip-constraints.txt
+ENV PIP_CONSTRAINT=/etc/pip-constraints.txt
+
 RUN pip3 install --break-system-packages \
     empy==3.3.4 \
     kconfiglib \
     jinja2 \
-    pandas \
-    numpy \
     pyserial \
     toml \
     pyyaml
@@ -68,6 +74,16 @@ RUN apt-get update && apt-get install -y \
     ros-jazzy-ros-gz \
     ros-jazzy-rqt-image-view \
     python3-colcon-common-extensions \
+    && rm -rf /var/lib/apt/lists/*
+
+# Stereo attitude estimation (ros2_ws/src/stereo_attitude)
+RUN apt-get update && apt-get install -y \
+    ros-jazzy-cv-bridge \
+    ros-jazzy-message-filters \
+    ros-jazzy-rqt-plot \
+    python3-opencv \
+    python3-matplotlib \
+    python3-pytest \
     && rm -rf /var/lib/apt/lists/*
 
 # Micro XRCE-DDS Agent (PX4 2 ROS2)
@@ -87,5 +103,6 @@ RUN mkdir -p /opt/ros_ws/src && cd /opt/ros_ws/src \
 
 RUN git config --global --add safe.directory '*'
 RUN echo "source /opt/ros/jazzy/setup.bash && source /opt/ros_ws/install/setup.bash" >> /root/.bashrc
+RUN echo "[ -f /workspace/ros2_ws/install/setup.bash ] && source /workspace/ros2_ws/install/setup.bash" >> /root/.bashrc
 
 WORKDIR /workspace

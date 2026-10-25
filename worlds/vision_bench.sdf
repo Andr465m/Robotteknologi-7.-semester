@@ -1,0 +1,89 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Vision test bench: the textured ground plus a static "stereo_rig" that
+  carries the two cameras of rc_cessna_stereo (same poses, same settings),
+  but no plane / physics / PX4.
+
+  The vision_bench node teleports the rig to random positions and attitudes
+  (gz set_pose) and compares the stereo roll/pitch with the true attitude.
+  This is the Monte Carlo evaluation of Section 5.4.7 that gives R.
+
+  Run:  gz sim -r vision_bench.sdf            (or -s -r for headless)
+-->
+<sdf version="1.9">
+  <world name="vision_bench">
+    <physics type="ode">
+      <max_step_size>0.004</max_step_size>
+      <real_time_factor>1.0</real_time_factor>
+    </physics>
+    <plugin filename="gz-sim-physics-system" name="gz::sim::systems::Physics"/>
+    <plugin filename="gz-sim-user-commands-system" name="gz::sim::systems::UserCommands"/>
+    <plugin filename="gz-sim-scene-broadcaster-system" name="gz::sim::systems::SceneBroadcaster"/>
+    <plugin filename="gz-sim-sensors-system" name="gz::sim::systems::Sensors">
+      <render_engine>ogre2</render_engine>
+    </plugin>
+
+    <scene>
+      <grid>false</grid>
+      <ambient>0.6 0.6 0.6 1</ambient>
+      <background>0.7 0.8 0.9 1</background>
+      <shadows>false</shadows>
+    </scene>
+
+    <include>
+      <uri>model://stereo_field_ground</uri>
+    </include>
+
+    <light name="sunUTC" type="directional">
+      <pose>0 0 500 0 0 0</pose>
+      <cast_shadows>false</cast_shadows>
+      <intensity>1</intensity>
+      <direction>0.001 0.625 -0.78</direction>
+      <diffuse>0.904 0.904 0.904 1</diffuse>
+      <specular>0.271 0.271 0.271 1</specular>
+    </light>
+
+    <!-- Keep the camera blocks identical to models/rc_cessna_stereo/model.sdf -->
+    <model name="stereo_rig">
+      <static>true</static>
+      <pose>0 0 30 0 0 0</pose>
+      <link name="base_link"/>
+      <link name="left_camera_link">
+        <pose>-0.05 0.35 -0.05 0 1.5708 0</pose>
+        <sensor name="left_camera" type="camera">
+          <always_on>1</always_on>
+          <update_rate>15</update_rate>
+          <camera>
+            <horizontal_fov>1.57</horizontal_fov>
+            <image>
+              <width>640</width>
+              <height>480</height>
+            </image>
+            <clip>
+              <near>0.1</near>
+              <far>500</far>
+            </clip>
+          </camera>
+        </sensor>
+      </link>
+      <link name="right_camera_link">
+        <pose>-0.05 -0.35 -0.05 0 1.5708 0</pose>
+        <sensor name="right_camera" type="camera">
+          <always_on>1</always_on>
+          <update_rate>15</update_rate>
+          <camera>
+            <horizontal_fov>1.57</horizontal_fov>
+            <image>
+              <width>640</width>
+              <height>480</height>
+            </image>
+            <clip>
+              <near>0.1</near>
+              <far>500</far>
+            </clip>
+          </camera>
+        </sensor>
+      </link>
+    </model>
+  </world>
+</sdf>
