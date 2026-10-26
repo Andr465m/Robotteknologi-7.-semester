@@ -86,6 +86,7 @@ python3 /workspace/scripts/plot_log.py     # newest logs/run_*.csv -> .png
 ```bash
 
 export XDG_RUNTIME_DIR=/tmp/runtime-root
+export FASTDDS_BUILTIN_TRANSPORTS=UDPv4
 ros2 run rqt_image_view rqt_image_view /vision/debug_image     # matches coloured by disparity
 ros2 run rqt_image_view rqt_image_view /stereo/left/image_raw
 ros2 run rqt_plot rqt_plot /ground_truth/attitude/vector/x /ekf/attitude/vector/x /gyro_only/attitude/vector/x
