@@ -1,6 +1,6 @@
 """Monte Carlo vision test (Section 5.4.7) on worlds/vision_bench.sdf.
 
-Start Gazebo first:  gz sim -r /workspace/worlds/vision_bench.sdf
+Start Gazebo first:  gz sim -r /workspace/Simulation/worlds/vision_bench.sdf
 Then:                ros2 launch stereo_attitude bench.launch.py samples:=200
 """
 import os

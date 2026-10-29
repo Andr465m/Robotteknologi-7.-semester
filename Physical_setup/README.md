@@ -118,7 +118,7 @@ You can also use the **Source Control** tab in VS Code (`Ctrl+Shift+G`).
 ### Rules – read these
 
 - **Only stage `Physical_setup/`.** Avoid `git add .` / `git add -A`.
-- **Do not delete** the top-level files (`README.md`, `docker-compose.yml`, `.gitignore`, …) even though they aren't needed on the Pi. Git would see this as a deletion and could remove them from the repo for everyone.
+- **Do not delete** the top-level files (`README.md`, `.gitignore`, …) even though they aren't needed on the Pi. Git would see this as a deletion and could remove them from the repo for everyone.
 - **Never run `git submodule update`.** `PX4-Autopilot` is a submodule of several GB and is intentionally left empty on the Pi.
 - **Don't commit** images, videos or the `.venv/` folder. Make sure the repo's `.gitignore` contains:
   ```

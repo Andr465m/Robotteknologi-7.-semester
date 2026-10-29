@@ -1,4 +1,4 @@
 # Scripts run inside Linux/Docker: keep LF even on Windows checkouts
 *.sh text eol=lf
 *.py text eol=lf
-airframes/* text eol=lf
+Simulation/airframes/* text eol=lf

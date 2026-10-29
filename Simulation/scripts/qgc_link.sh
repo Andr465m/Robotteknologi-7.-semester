@@ -13,7 +13,7 @@ GW=$(awk '$2 == "00000000" {print $3; exit}' /proc/net/route)
 [ -n "$GW" ] || { echo "qgc_link: no default gateway found"; exit 1; }
 WINDOWS_IP=$(printf '%d.%d.%d.%d' 0x${GW:6:2} 0x${GW:4:2} 0x${GW:2:2} 0x${GW:0:2})
 
-BIN=/workspace/PX4-Autopilot/build/px4_sitl_default/bin
+BIN=/workspace/Simulation/PX4-Autopilot/build/px4_sitl_default/bin
 
 # Wait until PX4 is running (its mavlink module answers)
 until $BIN/px4-mavlink status > /dev/null 2>&1; do sleep 2; done
