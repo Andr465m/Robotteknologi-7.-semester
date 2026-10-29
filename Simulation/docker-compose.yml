@@ -1,3 +1,7 @@
+# Fixed project name: keeps the image name (robotteknologi-7-semester-px4)
+# from before this file moved into Simulation/, so no rebuild is needed.
+name: robotteknologi-7-semester
+
 services:
   px4:
     build:
@@ -12,18 +16,20 @@ services:
       - DISPLAY=${DISPLAY}
       - QT_X11_NO_MITSHM=1
       - XDG_RUNTIME_DIR=/tmp/runtime-root
-      - GZ_SIM_RESOURCE_PATH=/workspace/models:/workspace/worlds
+      - GZ_SIM_RESOURCE_PATH=/workspace/Simulation/models:/workspace/Simulation/worlds
       - HEADLESS=${HEADLESS:-}
       - PX4_GZ_WORLD=${PX4_GZ_WORLD:-stereo_field}
-      - STEREO_LOG_DIR=/workspace/logs
+      - STEREO_LOG_DIR=/workspace/Simulation/logs
       # Our FollowOrbit GUI plugin controls the camera instead of PX4's follow
-      - GZ_GUI_PLUGIN_PATH=/workspace/gz_plugins/build
+      - GZ_GUI_PLUGIN_PATH=/workspace/Simulation/gz_plugins/build
       - PX4_GZ_NO_FOLLOW=1
     volumes:
-      - .:/workspace
+      # The repo root is /workspace (PX4 needs the repo .git for its build);
+      # the simulation is /workspace/Simulation
+      - ..:/workspace
       # X11 socket for the Gazebo GUI / rqt. On WSL (and with the snap docker,
       # which has a private /tmp) use: export X11_SOCKET_DIR=/mnt/wslg/.X11-unix
       - ${X11_SOCKET_DIR:-/tmp/.X11-unix}:/tmp/.X11-unix
       - /dev/dri:/dev/dri
-    working_dir: /workspace/PX4-Autopilot
-    command: /workspace/scripts/start.sh
+    working_dir: /workspace/Simulation/PX4-Autopilot
+    command: /workspace/Simulation/scripts/start.sh

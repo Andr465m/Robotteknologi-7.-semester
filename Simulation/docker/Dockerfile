@@ -103,6 +103,6 @@ RUN mkdir -p /opt/ros_ws/src && cd /opt/ros_ws/src \
 
 RUN git config --global --add safe.directory '*'
 RUN echo "source /opt/ros/jazzy/setup.bash && source /opt/ros_ws/install/setup.bash" >> /root/.bashrc
-RUN echo "[ -f /workspace/ros2_ws/install/setup.bash ] && source /workspace/ros2_ws/install/setup.bash" >> /root/.bashrc
+RUN echo "[ -f /workspace/Simulation/ros2_ws/install/setup.bash ] && source /workspace/Simulation/ros2_ws/install/setup.bash" >> /root/.bashrc
 
 WORKDIR /workspace

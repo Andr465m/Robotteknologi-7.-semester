@@ -3,15 +3,15 @@
 source /opt/ros/jazzy/setup.bash
 source /opt/ros_ws/install/setup.bash
 
-/workspace/scripts/setup.sh || exit 1
+/workspace/Simulation/scripts/setup.sh || exit 1
 
 # Our ROS 2 package (pure Python, takes a few seconds)
-cd /workspace/ros2_ws
+cd /workspace/Simulation/ros2_ws
 colcon build --symlink-install > /tmp/colcon.log 2>&1 || { cat /tmp/colcon.log; exit 1; }
 source install/setup.bash
 
 # Gazebo GUI plugin (C++): camera follows the Cessna, the mouse orbits around it
-P=/workspace/gz_plugins
+P=/workspace/Simulation/gz_plugins
 { cmake -S $P/FollowOrbit -B $P/build -DCMAKE_BUILD_TYPE=Release && cmake --build $P/build -j4; } \
   > /tmp/follow_orbit.log 2>&1 || { tail -20 /tmp/follow_orbit.log; exit 1; }
 
@@ -25,7 +25,7 @@ WORLD=${PX4_GZ_WORLD:-stereo_field}
  ros2 launch stereo_attitude bridge.launch.py world:=$WORLD > /tmp/bridge.log 2>&1) &
 
 # WSL: let QGroundControl on Windows connect automatically (waits for PX4)
-bash /workspace/scripts/qgc_link.sh > /tmp/qgc_link.log 2>&1 &
+bash /workspace/Simulation/scripts/qgc_link.sh > /tmp/qgc_link.log 2>&1 &
 
-cd /workspace/PX4-Autopilot
+cd /workspace/Simulation/PX4-Autopilot
 make px4_sitl gz_rc_cessna_stereo

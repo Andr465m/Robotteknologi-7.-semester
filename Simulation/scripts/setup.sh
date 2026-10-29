@@ -1,7 +1,7 @@
 #!/bin/bash
 # Hooks our airframe, models and world into the PX4 tree (idempotent).
 set -e
-A=/workspace
+A=/workspace/Simulation
 PX4=$A/PX4-Autopilot
 AF=40031_gz_rc_cessna_stereo
 DIR=$PX4/ROMFS/px4fmu_common/init.d-posix/airframes
