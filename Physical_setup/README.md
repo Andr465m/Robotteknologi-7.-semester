@@ -4,6 +4,78 @@ This folder contains the code that runs on the Raspberry Pi 5 on the rotating ca
 
 The Pi only has this folder checked out from the repository (sparse checkout). Code is edited, run and pushed **directly on the Pi**.
 
+**Goal:** estimate roll and pitch relative to the ground from two synchronised cameras using the report's **disparity-plane** method (stereo features → plane `d = a·v + b·u + c` → ground normal → φ_vis, θ_vis with covariance R_k), and compare with the ground truth given by the stepper motor's position.
+
+---
+
+## 0. Code overview
+
+| File | Runs on | What it does |
+|---|---|---|
+| `main.py` | Pi | Records a run: platform sweeps while both cameras capture at 10 Hz. Saves images + timestamps + stepper log to `data/<run>/` |
+| `stepper.py` | Pi | Motor control in its **own process** (precise step timing). Logs every step as `(t_ns, steps)` |
+| `camera.py` | Pi | Two Camera Module 3s with **software sync** (server/client), fixed exposure/focus. `ReplayCamera` plays back recorded runs |
+| `groundtruth.py` | Pi + PC | Platform angle at each frame's exposure time, interpolated from the stepper log |
+| `vision.py` | Pi + PC | The report's method: rectify → sparse stereo matches (u, v, d) → RANSAC + least-squares disparity plane → φ_vis, θ_vis and R_k. Main entry: `estimate_attitude(img0, img1, calib)` |
+| `tracking.py` | Pi + PC | Frame-to-frame feature tracking (not part of the report method, kept for comparison experiments) |
+| `analyze.py` | Pi + PC | Runs `vision.py` on a recorded run, compares roll (or pitch) with the stepper, fits offset/sign/scale and checks that R_k is consistent → `results.csv`, `results.png` |
+| `calibrate.py` | Pi + PC | Checkerboard stereo calibration → `calibration/stereo.npz` |
+| `config.py` | – | All pins, motor, camera and vision settings in one place |
+| `timebase.py` | – | Shared clock: stepper log uses the same clock as libcamera's `SensorTimestamp` |
+
+`vision.py`, `tracking.py`, `groundtruth.py` and `analyze.py` never import Pi hardware, so anyone can develop the vision part on a PC using recorded data.
+
+### Install (on the Pi)
+
+```bash
+sudo apt install -y python3-picamera2 python3-opencv python3-lgpio python3-matplotlib
+cd ~/Robotteknologi-7.-semester/Physical_setup
+python3 -m venv --system-site-packages .venv
+source .venv/bin/activate
+```
+
+On a PC (analysis only): `pip install -r requirements.txt`.
+
+### Typical workflow
+
+```bash
+python camera.py                       # 1. both cameras work + sync offset (should be < 100 us)
+python stepper.py --dry-run            # 2. motion profile without hardware
+python stepper.py --angle 10           # 3. real motor (driver current set first!)
+python calibrate.py capture            # 4. checkerboard pairs (once, and after any camera change)
+python calibrate.py compute --square 0.025
+python main.py --sweep 20 --cycles 2   # 5. record a run
+python analyze.py data/<run> --plot    # 6. evaluate (on Pi or copy data/<run> to a PC)
+                                       #    --axis pitch if the motor axis is along body y
+```
+
+### Wiring (STEP/DIR driver, e.g. TMC2209) – pins set in `config.py`
+
+| Pi (BCM) | Driver |
+|---|---|
+| GPIO 17 | STEP |
+| GPIO 27 | DIR |
+| GPIO 22 | EN (active low) |
+| GND | GND (logic) |
+| 3V3 | VIO / VDD (logic supply) |
+
+Motor power (VM) from a **separate 12 V supply** – never from the Pi. Set the driver current to the motor's rated current (read the motor label). Microstepping on the driver must match `microsteps` in `config.py` (default 16). Optional limit switch for homing: set `home_switch_pin`.
+
+### Mounting conventions (must match the report)
+
+- Cameras look **down** (optical axis = body z). The baseline lies along body y.
+- The **image top points forward** (body +x) and the image's right side points to the right wing. `vision.py` uses `v = c_y − row`, i.e. v is positive **upward** in the image. With ordinary pixel rows (increasing downward) the pitch sign would flip.
+- Which camera is left is detected from the calibration (`calibrate.py compute` prints it).
+- `config.vision.rig_axis = "roll"` if the stepper axis is along body x, `"pitch"` if along body y.
+- The measurement is made in the rectified frame, which lies halfway between the two cameras. A small relative rotation of the cameras, or a misalignment with the body/IMU, gives a constant roll/pitch bias. Correct it with `R_mount` in `calibration/stereo.npz` (camera–IMU calibration, or a level reference measurement).
+
+### Important notes
+
+- **Stepper ground truth is open-loop.** If the motor skips steps the log is wrong. Keep speed/acceleration moderate, home before each run, and check that the platform returns to the same mark.
+- **Camera settings are fixed** (exposure, gain, white balance, focus) in `config.py`. Changing `lens_position` or `size` requires a new calibration.
+- **Rolling shutter:** Camera Module 3 reads rows over ~tens of ms. Keep rotation speed moderate and exposure short.
+- Recorded data (`data/`) and calibration images are not committed (see `Physical_setup/.gitignore`). `calibration/stereo.npz` **is** committed.
+
 ---
 
 ## 1. Pi details
@@ -80,16 +152,11 @@ The virtual environment lives in this folder and is **not** committed.
 cd ~/Robotteknologi-7.-semester/Physical_setup
 python3 -m venv --system-site-packages .venv    # only the first time
 source .venv/bin/activate                        # every new terminal
-pip install -r requirements.txt                  # if the file exists
 ```
 
 `--system-site-packages` is required so the venv can see `picamera2`, which is installed via `apt`.
 
-When you add a new package, update the requirements file:
-
-```bash
-pip freeze > requirements.txt
-```
+On the Pi, install numpy/OpenCV/matplotlib with `apt` (see section 0), **not** `pip` – a pip-installed numpy can break picamera2. `requirements.txt` is for PCs doing offline analysis. If you add a new dependency, add it there too.
 
 ---
 
@@ -118,13 +185,9 @@ You can also use the **Source Control** tab in VS Code (`Ctrl+Shift+G`).
 ### Rules – read these
 
 - **Only stage `Physical_setup/`.** Avoid `git add .` / `git add -A`.
-- **Do not delete** the top-level files (`README.md`, `.gitignore`, …) even though they aren't needed on the Pi. Git would see this as a deletion and could remove them from the repo for everyone.
+- **Do not delete** the top-level files (`README.md`, `docker-compose.yml`, `.gitignore`, …) even though they aren't needed on the Pi. Git would see this as a deletion and could remove them from the repo for everyone.
 - **Never run `git submodule update`.** `PX4-Autopilot` is a submodule of several GB and is intentionally left empty on the Pi.
-- **Don't commit** images, videos or the `.venv/` folder. Make sure the repo's `.gitignore` contains:
-  ```
-  Physical_setup/.venv/
-  Physical_setup/captures/
-  ```
+- **Don't commit** images, videos or the `.venv/` folder. `Physical_setup/.gitignore` already excludes `.venv/`, `data/` and `calibration/images/`.
 - Always `git pull` before you start, so you don't end up with conflicts.
 - If git says your push was rejected, run `git pull` first, then `git push` again.
 
