@@ -66,7 +66,9 @@ class CameraConfig:
     lens_position: float = 2.0          # dioptres = 1 / distance_m (2.0 -> 0.5 m)
     awb_gains: tuple[float, float] | None = (1.8, 1.6)  # None = auto white balance
     use_sync: bool = True
-    sync_timeout_s: float = 10.0
+    sync_frames: int = 20               # frames the server waits before "sync ready"
+                                        # (libcamera default 100 = 10 s at 10 fps)
+    sync_timeout_s: float = 5.0         # extra margin on top of sync_frames / framerate
     max_pair_offset_us: float = 1000.0  # pairs further apart than this are flagged
     hflip: bool = False
     vflip: bool = False

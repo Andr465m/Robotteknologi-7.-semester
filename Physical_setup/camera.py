@@ -98,6 +98,8 @@ class StereoCamera:
             ctrl = dict(common)
             if self._use_sync:
                 ctrl["SyncMode"] = getattr(sync, role)
+                if role == "Server" and "SyncFrames" in cam.camera_controls:
+                    ctrl["SyncFrames"] = cfg.sync_frames
             conf = cam.create_video_configuration(
                 main={"size": cfg.size, "format": "RGB888"},
                 controls=ctrl,
@@ -115,7 +117,11 @@ class StereoCamera:
 
     # ------------------------------------------------------------------
     def _wait_for_sync(self) -> None:
-        t_end = time.monotonic() + self.cfg.sync_timeout_s
+        # The server waits SyncFrames frames (libcamera default 100) before sync is ready
+        frames = self.cfg.sync_frames
+        if "SyncFrames" not in self.cams[0].camera_controls:
+            frames = 100
+        t_end = time.monotonic() + frames / self.cfg.framerate + self.cfg.sync_timeout_s
         ready = [False, False]
         while time.monotonic() < t_end and not all(ready):
             for i, cam in enumerate(self.cams):
