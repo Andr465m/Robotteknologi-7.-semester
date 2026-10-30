@@ -1,0 +1,7 @@
+# Local to Physical_setup/ - no need to touch the repo's root .gitignore
+.venv/
+__pycache__/
+data/
+calibration/images/
+test_cam*.png
+*.h264
