@@ -3,7 +3,7 @@
 <package format="3">
   <name>stereo_attitude</name>
   <version>0.1.0</version>
-  <description>Vision-aided roll/pitch estimation (stereo disparity plane + gyro EKF) for the rc_cessna_stereo in Gazebo.</description>
+  <description>GNSS-free attitude estimation (stereo disparity plane + 3-D magnetometer + gyro EKF) for the rc_cessna_stereo in Gazebo.</description>
   <maintainer email="Andre_vester@yahoo.com">AAU ROB7 group 761</maintainer>
   <license>MIT</license>
 
@@ -13,6 +13,7 @@
   <exec_depend>sensor_msgs</exec_depend>
   <exec_depend>geometry_msgs</exec_depend>
   <exec_depend>nav_msgs</exec_depend>
+  <exec_depend>actuator_msgs</exec_depend>
   <exec_depend>cv_bridge</exec_depend>
   <exec_depend>message_filters</exec_depend>
   <exec_depend>ros_gz_bridge</exec_depend>

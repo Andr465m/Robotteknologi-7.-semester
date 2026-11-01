@@ -26,6 +26,13 @@ def bridge(context):
          'sensor_msgs/msg/CameraInfo', 'gz.msgs.CameraInfo'),
         (f'{m}/base_link/sensor/imu_sensor/imu', '/imu/raw',
          'sensor_msgs/msg/Imu', 'gz.msgs.IMU'),
+        (f'{m}/base_link/sensor/magnetometer_sensor/magnetometer', '/mag/raw',
+         'sensor_msgs/msg/MagneticField', 'gz.msgs.Magnetometer'),
+        (f'{m}/base_link/sensor/air_pressure_sensor/air_pressure', '/baro/pressure',
+         'sensor_msgs/msg/FluidPressure', 'gz.msgs.FluidPressure'),
+        # PX4's motor command (read only), for the throttle-dependent iron offset
+        (f'/{model}/command/motor_speed', '/motor/speed',
+         'actuator_msgs/msg/Actuators', 'gz.msgs.Actuators'),
         (f'/model/{model}/odometry', '/ground_truth/odom',
          'nav_msgs/msg/Odometry', 'gz.msgs.Odometry'),
         (f'/world/{world}/clock', '/clock',

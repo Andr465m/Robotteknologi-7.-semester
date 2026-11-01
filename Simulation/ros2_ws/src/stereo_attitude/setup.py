@@ -18,12 +18,13 @@ setup(
     zip_safe=True,
     maintainer='AAU ROB7 group 761',
     maintainer_email='Andre_vester@yahoo.com',
-    description='Vision-aided roll/pitch estimation for the rc_cessna_stereo',
+    description='GNSS-free attitude estimation (stereo + magnetometer + gyro) for the rc_cessna_stereo',
     license='MIT',
     tests_require=['pytest'],
     entry_points={
         'console_scripts': [
             'imu_drift = stereo_attitude.imu_drift_node:main',
+            'mag_iron = stereo_attitude.mag_iron_node:main',
             'stereo_vision = stereo_attitude.stereo_vision_node:main',
             'attitude_ekf = stereo_attitude.attitude_ekf_node:main',
             'monitor = stereo_attitude.monitor_node:main',

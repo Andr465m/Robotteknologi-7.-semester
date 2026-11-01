@@ -3,12 +3,16 @@ import math
 
 import numpy as np
 
-from stereo_attitude.attitude_ekf import AttitudeEKF, euler_rates
+from stereo_attitude.attitude_ekf import AttitudeEKF, euler_rates, mag_model
 from stereo_attitude.disparity_plane import fit_disparity_plane
-from stereo_attitude.frames import (euler_to_gz_quat, euler_to_rotmat,
-                                    gz_quat_to_euler)
+from stereo_attitude.frames import (euler_to_gz_quat, euler_to_rotmat, flu_to_frd,
+                                    gz_quat_to_euler, wrap_angle)
 
 F, B = 320.0, 0.7
+M_NED = np.array([21.6, 1.0, 42.9])        # Gazebo's field at the world's lat/lon [uT]
+HARD_IRON = np.array([4.0, -3.0, 5.0])     # as in params.yaml [uT]
+MOTOR_OFFSET = np.array([0.5, 2.0, -5.0])
+GYRO_BIAS = np.array([0.01, -0.008, 0.005])
 
 
 def synthetic_features(roll, pitch, h, n=300, pixel_noise=0.1, seed=0):
@@ -22,6 +26,33 @@ def synthetic_features(roll, pitch, h, n=300, pixel_noise=0.1, seed=0):
     return u, v, d
 
 
+def make_ekf():
+    return AttitudeEKF(0.002, 0.0005, np.diag([math.radians(0.3) ** 2] * 2), M_NED, 0.5, 0.1)
+
+
+def smooth(t, t0, t1):
+    s = np.clip((t - t0) / (t1 - t0), 0, 1)
+    return s * s * (3 - 2 * s)
+
+
+def flight(T=150.0, dt=1 / 250, V=15.0):
+    """Climb wings level at full throttle, roll into a 15 deg coordinated circle at
+    65 % throttle, then a full-throttle climb inside the circle (100 - 110 s)."""
+    t = np.arange(0, T, dt)
+    phi = math.radians(15) * smooth(t, 20, 25)
+    theta = (math.radians(8) * (1 - smooth(t, 18, 22)) + math.radians(2) * smooth(t, 18, 22)
+             + math.radians(6) * (smooth(t, 100, 103) - smooth(t, 110, 113)))
+    throttle = 1.0 - 0.35 * smooth(t, 20, 22) + 0.35 * (smooth(t, 100, 101) - smooth(t, 110, 111))
+    psi_dot = 9.81 * np.tan(phi) / V
+    psi = math.radians(30) + np.concatenate([[0], np.cumsum(psi_dot[:-1]) * dt])
+    phi_dot, theta_dot = np.gradient(phi, dt), np.gradient(theta, dt)
+    # Euler rates -> body rates
+    p = phi_dot - psi_dot * np.sin(theta)
+    q = theta_dot * np.cos(phi) + psi_dot * np.sin(phi) * np.cos(theta)
+    r = -theta_dot * np.sin(phi) + psi_dot * np.cos(phi) * np.cos(theta)
+    return t, dt, np.vstack([phi, theta, psi]).T, np.vstack([p, q, r]).T, throttle
+
+
 def test_frames_round_trip():
     for rpy in [(0.3, -0.2, 1.0), (-0.5, 0.1, -2.5)]:
         assert np.allclose(gz_quat_to_euler(*euler_to_gz_quat(*rpy)), rpy)
@@ -31,6 +62,15 @@ def test_level_flight_in_gazebo_frame_is_zero():
     # Gazebo identity orientation = level, nose east -> NED yaw = 90 deg
     roll, pitch, yaw = gz_quat_to_euler(0, 0, 0, 1)
     assert abs(roll) < 1e-9 and abs(pitch) < 1e-9 and abs(yaw - math.pi / 2) < 1e-9
+
+
+def test_gazebo_magnetometer_matches_field_model():
+    # Measured with gz-sim 8.15 (server.config settings), FLU, tesla:
+    # identity pose (nose east) and yawed +90 deg in ENU (nose north)
+    for gz_field, yaw_ned in [((0.968e-6, 21.614e-6, -42.930e-6), math.pi / 2),
+                              ((21.614e-6, -0.968e-6, -42.930e-6), 0.0)]:
+        measured = flu_to_frd(*gz_field) * 1e6
+        assert np.allclose(measured, euler_to_rotmat(0, 0, yaw_ned).T @ M_NED, atol=0.1)
 
 
 def test_plane_fit_recovers_attitude():
@@ -50,24 +90,76 @@ def test_plane_fit_rejects_outliers():
     assert fit.n_used <= 270
 
 
-def test_ekf_estimates_gyro_bias():
-    """Steady turn at 15 deg roll with a biased gyro; vision corrects it."""
-    rng = np.random.default_rng(1)
-    dt, roll, pitch = 1 / 250, math.radians(15), math.radians(2)
-    true_bias = np.array([0.01, -0.008, 0.005])
-    yaw_rate = 9.81 * math.tan(roll) / 15.0      # coordinated turn at 15 m/s
-    # body rates that keep roll and pitch constant while turning
-    omega = np.array([-math.sin(pitch), math.sin(roll) * math.cos(pitch),
-                      math.cos(roll) * math.cos(pitch)]) * yaw_rate
-    assert np.allclose(euler_rates(roll, pitch, *omega), 0, atol=1e-12)
+def test_mag_jacobian_matches_finite_differences():
+    x = np.array([0.3, -0.2, 2.0, 0, 0, 0, 1.0, -2.0, 3.0])
+    h, H = mag_model(x, M_NED)
+    for i in [0, 1, 2, 6, 7, 8]:
+        dx = np.zeros(9)
+        dx[i] = 1e-6
+        assert np.allclose((mag_model(x + dx, M_NED)[0] - h) / 1e-6, H[:, i], atol=1e-4)
 
-    ekf = AttitudeEKF(0.002, 0.0005, np.diag([math.radians(0.3) ** 2] * 2))
-    ekf.initialize(roll, pitch)
-    for k in range(250 * 120):                   # 2 minutes
-        ekf.predict(omega + true_bias + rng.normal(0, 3e-4, 3), dt)
-        if k % 17 == 0:                          # ~15 Hz vision
-            ekf.update([roll + rng.normal(0, math.radians(0.3)),
-                        pitch + rng.normal(0, math.radians(0.3))])
-    assert abs(ekf.x[0] - roll) < math.radians(0.5)
-    assert abs(ekf.x[1] - pitch) < math.radians(0.5)
-    assert abs(ekf.bias[0] - true_bias[0]) < 0.002   # bp observable directly
+
+def test_initial_yaw_from_magnetometer():
+    roll, pitch, yaw = math.radians(10), math.radians(-5), math.radians(-120)
+    y = euler_to_rotmat(roll, pitch, yaw).T @ M_NED + HARD_IRON
+    ekf = make_ekf()
+    ekf.initialize(roll, pitch, y, HARD_IRON, 1.0)       # b_m known -> exact yaw
+    assert abs(wrap_angle(ekf.x[2] - yaw)) < 1e-9
+    ekf.initialize(roll, pitch, y, np.zeros(3), 8.0)     # b_m unknown -> covered by P
+    assert abs(wrap_angle(ekf.x[2] - yaw)) < 3 * ekf.attitude_std[2]
+
+
+def test_straight_flight_keeps_yaw_honest():
+    """Without turns, yaw and b_m cannot be separated: the filter must say so
+    (large yaw std, error inside it), also after a vision re-initialisation."""
+    rng = np.random.default_rng(0)
+
+    def mag():
+        return euler_to_rotmat(0, 0, math.pi / 2).T @ M_NED + HARD_IRON + rng.normal(0, 0.3, 3)
+
+    ekf = make_ekf()
+    ekf.initialize(*rng.normal(0, math.radians(0.3), 2), mag(), np.zeros(3), 8.0)
+    for k in range(1, 250 * 20):
+        ekf.predict(rng.normal(0, 3e-4, 3), 1 / 250)
+        if k % 17 == 0:
+            ekf.update_vision(rng.normal(0, math.radians(0.3), 2))
+        if k % 25 == 0:
+            ekf.update_mag(mag())
+        if k == 250 * 10:
+            ekf.reset_tilt(0.0, 0.0)
+    assert ekf.attitude_std[2] > math.radians(5)
+    assert abs(wrap_angle(ekf.x[2] - math.pi / 2)) < 3 * ekf.attitude_std[2]
+
+
+def test_ekf_estimates_yaw_and_both_biases():
+    """GNSS-free flight with a biased gyro and an iron offset that steps with the
+    throttle: vision + magnetometer find the attitude, the gyro bias and b_m."""
+    rng = np.random.default_rng(1)
+    t, dt, att, rates, throttle = flight()
+
+    def mag_bias(k):
+        return HARD_IRON + MOTOR_OFFSET * throttle[k] ** 2
+
+    def mag(k):
+        return euler_to_rotmat(*att[k]).T @ M_NED + mag_bias(k) + rng.normal(0, 0.3, 3)
+
+    ekf = make_ekf()
+    ekf.initialize(*(att[0, :2] + rng.normal(0, math.radians(0.3), 2)), mag(0), np.zeros(3), 8.0)
+    yaw_err, yaw_std, bm_err = [], [], []
+    for k in range(1, len(t)):
+        ekf.predict(rates[k] + GYRO_BIAS + rng.normal(0, 3.4e-4, 3), dt)
+        if k % 17 == 0:                                  # ~15 Hz vision
+            ekf.update_vision(att[k, :2] + rng.normal(0, math.radians(0.3), 2))
+        if k % 25 == 0:                                  # 10 Hz magnetometer
+            ekf.update_mag(mag(k))
+        yaw_err.append(wrap_angle(ekf.x[2] - att[k, 2]))
+        yaw_std.append(ekf.attitude_std[2])
+        bm_err.append(np.linalg.norm(ekf.mag_bias - mag_bias(k)))
+    yaw_err, yaw_std, bm_err = map(np.array, (yaw_err, yaw_std, bm_err))
+
+    circling = t[1:] > 40                                # after the first turns
+    assert np.sqrt(np.mean(yaw_err[circling] ** 2)) < math.radians(0.6)
+    assert np.mean(np.abs(yaw_err) < 3 * yaw_std) > 0.97  # consistent, incl. throttle steps
+    assert np.mean(bm_err[t[1:] > 120]) < 0.5            # b_m tracked [uT]
+    assert np.all(np.abs(ekf.x[:2] - att[-1, :2]) < math.radians(0.5))
+    assert np.all(np.abs(ekf.bias - GYRO_BIAS) < 0.002)   # all three gyro biases [rad/s]

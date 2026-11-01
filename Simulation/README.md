@@ -23,10 +23,11 @@ Simulation/
     ├── stereo_attitude/
     │   ├── frames.py              Gazebo ENU/FLU  <->  report NED/FRD
     │   ├── disparity_plane.py     ORB/SIFT matching + disparity-plane fit   (5.1, 5.4.3)
-    │   ├── attitude_ekf.py        the EKF: predict / update / NIS gate      (5.3.1, 5.4.4-5.4.6)
+    │   ├── attitude_ekf.py        the 9-state EKF: roll/pitch/yaw, gyro bias, magnetometer bias
     │   ├── imu_drift_node.py      gyro FLU->FRD + the drift switch
+    │   ├── mag_iron_node.py       magnetometer FLU->FRD + the iron switch (hard iron + motor)
     │   ├── stereo_vision_node.py  images -> /vision/attitude
-    │   ├── attitude_ekf_node.py   gyro + vision -> /ekf/attitude, /ekf/bias
+    │   ├── attitude_ekf_node.py   gyro + vision + magnetometer + baro -> /ekf/*
     │   ├── monitor_node.py        ground truth, errors, CSV log
     │   ├── vision_bench_node.py   Monte Carlo test of the vision -> R      (5.4.7)
     │   └── fly.py                 MAVLink: take off and fly a circle / line
@@ -38,14 +39,41 @@ Simulation/
 Data flow (Figure 5.2):
 
 ```
-Gazebo IMU ──/imu/raw──> imu_drift ──/imu/gyro──> attitude_ekf ──> /ekf/attitude, /ekf/bias
-                          (switch)                     ^            /gyro_only/attitude
-Gazebo cameras ──/stereo/*──> stereo_vision ──/vision/attitude┘
+Gazebo IMU ──/imu/raw──> imu_drift ──/imu/gyro──────────> attitude_ekf ──> /ekf/attitude (roll, pitch, yaw)
+                          (switch)                          ^  ^  ^         /ekf/attitude_std, /ekf/bias,
+Gazebo cameras ──/stereo/*──> stereo_vision ──/vision/attitude┘  |  |         /ekf/mag_bias, /gyro_only/attitude
+Gazebo magnetometer ──/mag/raw──> mag_iron ──/mag/field─────────┘  |
+PX4 motor command ──/motor/speed──┘ (switch)                        |
+Gazebo barometer ──/baro/pressure───────────────────────────────────┘
 Gazebo pose ──/ground_truth/odom──> monitor  (prints errors, writes logs/run_*.csv)
 ```
 
-PX4 flies the plane on its own clean IMU and GPS. The drift is only added to
-the gyro our estimator uses.
+The estimator is GNSS-free: its only inputs are the gyro, the stereo camera,
+the 3-D magnetometer and the barometer. PX4 flies the plane on its own clean
+IMU, magnetometer and GPS. The gyro drift and the iron offset are only added
+to the sensors our estimator uses.
+
+### The EKF (`attitude_ekf.py`)
+State `x = [roll, pitch, yaw, b_p, b_q, b_r, b_mx, b_my, b_mz]`: attitude, gyro
+bias and magnetometer bias (body axes, uT).
+- Predict (250 Hz): ZYX Euler kinematics with the bias-corrected gyro.
+- Vision update: roll/pitch from the plane fit. Its noise grows with the
+  barometric height above `vision_ref_altitude`.
+- Magnetometer update (10 Hz): the full 3-D field, `y = R^T m_N + b_m`. A
+  field check (strength + dip angle) rejects disturbed samples.
+- Start: roll/pitch from vision, yaw from the levelled magnetometer (TRIAD).
+- `b_m` (and with it yaw) becomes observable in turns: `R^T m_N` rotates with
+  the plane, `b_m` does not. In straight flight before the first turn the
+  filter reports a large yaw std (~6 deg 1-sigma with the default offset).
+- The motor part of `b_m` steps with the throttle, faster than the random walk
+  model can follow. After 5 magnetometer rejects in a row the filter widens
+  the `b_m` uncertainty, and the next updates find the new offset.
+
+### The iron offset (`mag_iron_node.py`)
+`b_m = hard_iron + motor_offset * (w / w_max)^2` (`params.yaml`, `mag_iron`).
+The hard iron is constant. The motor part comes from the motor/ESC current,
+which is proportional to the propeller torque, i.e. `w^2`. So it is largest
+at full throttle (take-off, climbs).
 
 ## Run
 
@@ -63,19 +91,26 @@ docker compose -f docker-compose.yml -f docker-compose.gpu.yml run --rm --name p
 docker exec -it px4_dev bash
 ros2 launch stereo_attitude estimation.launch.py
 ```
-The monitor prints a line every second:
-`truth R/P | error R/P: vision, ekf, gyro-only | bias true / ekf`.
+The monitor prints two lines every second:
+`[drift / iron / throttle] truth R/P/Y | error: vision R/P, ekf R/P/Y (yaw 3 sigma), gyro-only R/P/Y`
+and `gyro bias true / ekf | mag bias true / ekf`.
 
 ### T3: fly, then switch the drift on
 ```bash
 docker exec -it px4_dev bash
 ros2 run stereo_attitude fly --pattern circle      # or: --pattern line
-#IMU drift
+# IMU drift (off at start)
 ros2 service call /imu_drift/enable std_srvs/srv/SetBool "{data: true}"
 ros2 service call /imu_drift/enable std_srvs/srv/SetBool "{data: false}"
+# Iron offset on the magnetometer (on at start)
+ros2 service call /mag_iron/enable std_srvs/srv/SetBool "{data: false}"
+ros2 service call /mag_iron/enable std_srvs/srv/SetBool "{data: true}"
+# Throttle step while circling (motor part of the offset): climb, then back
+ros2 run stereo_attitude fly --pattern circle --altitude 80
+ros2 run stereo_attitude fly --pattern circle --altitude 30
 ```
-Options: `--altitude 30 --radius 80 --length 800`. The size of the drift is
-set in `config/params.yaml` (`imu_drift.bias`, `bias_random_walk`).
+Options: `--altitude 30 --radius 80 --length 800`. The size of the drift and of
+the iron offset is set in `config/params.yaml` (`imu_drift`, `mag_iron`).
 
 ### Afterwards: plot
 ```bash
@@ -118,9 +153,18 @@ cd /workspace/Simulation/ros2_ws/src/stereo_attitude && python3 -m pytest test/
 - QGroundControl: just open it (on Windows too). On WSL, `scripts/qgc_link.sh`
   adds a MAVLink link from PX4 to Windows, so QGC connects by itself, exactly as
   it would to a real Pixhawk. Log: `/tmp/qgc_link.log` in the container.
-- Example results: `logs/example_circle.png`, `example_line.png`.
-  Straight legs/circle: EKF error < 0.5 deg while gyro-only drifts. bp and
-  bq are found in a steady circle; br only once turns are flown (Section 5.4.5).
+- Example results: `logs/example_circle.png`, `example_line.png` (from the
+  earlier roll/pitch-only filter). Straight legs/circle: EKF error < 0.5 deg
+  while gyro-only drifts. With the magnetometer, all three gyro biases are
+  observable, also in straight flight.
+- The magnetic field: Gazebo computes it from the world's latitude/longitude
+  (`spherical_coordinates`, Zurich). It ignores `<magnetic_field>` in the world
+  file. Measured in the sim: 21.6 N, 1.0 E, 42.9 D uT (declination 2.6,
+  inclination 63.3 deg). That is `mag_field_ned_uT` in `params.yaml`
+  (checked by `test_gazebo_magnetometer_matches_field_model`).
+- `test/test_math.py` also flies an offline mission (full-throttle climb, circle,
+  full-throttle climb in the circle) through the EKF. Yaw is ~0.2 deg RMS once
+  circling, and `b_m` is tracked to < 0.5 uT across the throttle steps.
 
 ## First time
 ```bash

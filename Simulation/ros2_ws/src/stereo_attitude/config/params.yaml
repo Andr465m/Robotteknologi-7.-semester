@@ -7,6 +7,15 @@ imu_drift:
     bias_random_walk: 0.0002      # bias random walk [rad/s/sqrt(s)]
     start_enabled: false
 
+mag_iron:
+  ros__parameters:
+    # b_m = hard_iron + motor_offset * (motor speed / max)^2, body FRD [uT]
+    # (Earth field here: 48 uT, horizontal part 21.6 uT)
+    hard_iron_uT: [4.0, -3.0, 5.0]     # constant (magnets, steel), 7.1 uT
+    motor_offset_uT: [0.5, 2.0, -5.0]  # motor/ESC current at full throttle, 5.4 uT
+    max_motor_speed: 1000.0            # [rad/s], SIM_GZ_EC_MAX1 in the airframe
+    start_enabled: true
+
 stereo_vision:
   ros__parameters:
     detector: orb                 # orb (fast, default) or sift (slower, a bit more precise)
@@ -17,9 +26,23 @@ stereo_vision:
 attitude_ekf:
   ros__parameters:
     sigma_gyro: 0.002             # gyro noise per sample [rad/s]
-    sigma_bias_walk: 0.0005       # bias random walk in the filter [rad/s/sqrt(s)]
-    sigma_vision_deg: [0.3, 0.3]  # std of vision roll/pitch -> R (get it from vision_bench)
-    max_consecutive_rejects: 30   # re-initialise the attitude from vision after this many
+    sigma_bias_walk: 0.0005       # gyro bias random walk in the filter [rad/s/sqrt(s)]
+    sigma_vision_deg: [0.3, 0.3]  # std of vision roll/pitch at vision_ref_altitude (from vision_bench)
+    vision_ref_altitude: 30.0     # [m]; above it the std grows with the barometric height
+    max_consecutive_rejects: 30   # re-initialise the attitude after this many vision rejects
+    # Earth field model (WMM at the launch site), NED [uT]. Gazebo computes the field
+    # from the world's latitude/longitude (Zurich) and ignores <magnetic_field> in the
+    # world file: measured 21.6 N, 1.0 E, 42.9 D (declination 2.6, inclination 63.3 deg)
+    mag_field_ned_uT: [21.6, 1.0, 42.9]
+    sigma_mag_uT: 0.5             # sensor noise (0.3 in model.sdf) + field model error
+    sigma_mag_bias_walk: 0.1      # b_m random walk [uT/sqrt(s)]
+    mag_bias_prior_uT: [0.0, 0.0, 0.0]   # b_m at start (e.g. from a bench calibration)
+    sigma_mag_bias0_uT: 8.0       # its std
+    mag_fuse_rate: 10.0           # [Hz], of the 100 Hz magnetometer
+    mag_norm_tol: 0.05            # field check: |B| may deviate 5 % (+ b_m uncertainty)
+    mag_dip_tol_deg: 3.0          # field check: dip angle (+ tilt and b_m uncertainty)
+    mag_max_rejects: 5            # NIS rejects in a row -> b_m assumed to have jumped
+    sigma_mag_jump_uT: 3.0        # ... and its std is widened by this
     publish_rate: 50.0            # [Hz]
 
 monitor:

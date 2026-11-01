@@ -5,7 +5,8 @@ scripts/plot_log.py) and keeps statistics of the vision error, from which
 it suggests R for the EKF (Section 5.4.7).
 
     sub  /ground_truth/odom   nav_msgs/Odometry (Gazebo, ENU/FLU)
-    sub  /vision/attitude, /ekf/attitude, /gyro_only/attitude, /ekf/bias, /imu_drift/bias
+    sub  /vision/attitude, /ekf/attitude, /ekf/attitude_std, /gyro_only/attitude,
+         /ekf/bias, /imu_drift/bias, /ekf/mag_bias, /mag_iron/offset, /motor/throttle
     pub  /ground_truth/attitude  geometry_msgs/Vector3Stamped  x=roll, y=pitch, z=yaw [rad]
 """
 import csv
@@ -20,14 +21,17 @@ from geometry_msgs.msg import Vector3Stamped
 from nav_msgs.msg import Odometry
 from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
+from std_msgs.msg import Float64
 
 from .frames import gz_quat_to_euler, wrap_angle
 
 NAN3 = (math.nan, math.nan, math.nan)
-COLUMNS = ['t', 'drift_on',
-           'true_roll', 'true_pitch', 'vis_roll', 'vis_pitch', 'vis_height',
-           'ekf_roll', 'ekf_pitch', 'gyro_roll', 'gyro_pitch',
-           'true_bp', 'true_bq', 'true_br', 'ekf_bp', 'ekf_bq', 'ekf_br']
+COLUMNS = ['t', 'drift_on', 'iron_on', 'throttle',
+           'true_roll', 'true_pitch', 'true_yaw', 'vis_roll', 'vis_pitch', 'vis_height',
+           'ekf_roll', 'ekf_pitch', 'ekf_yaw', 'std_roll', 'std_pitch', 'std_yaw',
+           'gyro_roll', 'gyro_pitch', 'gyro_yaw',
+           'true_bp', 'true_bq', 'true_br', 'ekf_bp', 'ekf_bq', 'ekf_br',
+           'true_bmx', 'true_bmy', 'true_bmz', 'ekf_bmx', 'ekf_bmy', 'ekf_bmz']
 
 
 def vec(msg):
@@ -50,22 +54,30 @@ class MonitorNode(Node):
 
         self.truth_history = deque(maxlen=150)   # (stamp, euler), 3 s at 50 Hz
         self.truth = self.vision = self.ekf = self.gyro = None
+        self.ekf_std = NAN3
         self.true_bias = self.ekf_bias = (0.0, 0.0, 0.0)
+        self.true_mag_bias = self.ekf_mag_bias = (0.0, 0.0, 0.0)
+        self.throttle = math.nan
         self.new_vision = None
         self.vision_errors = []
         self.t0 = None
         self.n_status = 0
 
+        def keep(name):
+            return lambda m: setattr(self, name, vec(m))
+
         self.pub_truth = self.create_publisher(Vector3Stamped, 'ground_truth/attitude', 10)
         self.create_subscription(Odometry, 'ground_truth/odom', self.on_truth, 10)
         self.create_subscription(Vector3Stamped, 'vision/attitude', self.on_vision, 10)
         self.create_subscription(Vector3Stamped, 'ekf/attitude', self.on_ekf, 100)
-        self.create_subscription(Vector3Stamped, 'gyro_only/attitude',
-                                 lambda m: setattr(self, 'gyro', vec(m)), 10)
-        self.create_subscription(Vector3Stamped, 'ekf/bias',
-                                 lambda m: setattr(self, 'ekf_bias', vec(m)), 10)
-        self.create_subscription(Vector3Stamped, 'imu_drift/bias',
-                                 lambda m: setattr(self, 'true_bias', vec(m)), 10)
+        self.create_subscription(Vector3Stamped, 'ekf/attitude_std', keep('ekf_std'), 100)
+        self.create_subscription(Vector3Stamped, 'gyro_only/attitude', keep('gyro'), 10)
+        self.create_subscription(Vector3Stamped, 'ekf/bias', keep('ekf_bias'), 10)
+        self.create_subscription(Vector3Stamped, 'imu_drift/bias', keep('true_bias'), 10)
+        self.create_subscription(Vector3Stamped, 'ekf/mag_bias', keep('ekf_mag_bias'), 10)
+        self.create_subscription(Vector3Stamped, 'mag_iron/offset', keep('true_mag_bias'), 10)
+        self.create_subscription(Float64, 'motor/throttle',
+                                 lambda m: setattr(self, 'throttle', m.data), 10)
         self.create_timer(1.0, self.print_status)
         self.get_logger().info(f'logging to {self.path}')
 
@@ -102,13 +114,17 @@ class MonitorNode(Node):
         vis = self.new_vision or NAN3   # vision only in the row where it arrived
         self.new_vision = None
         gyro = self.gyro or NAN3
-        self.csv.writerow([round(t - self.t0, 4), int(self.drift_on),
-                           *self.truth[:2], *vis, *self.ekf[:2], *gyro[:2],
-                           *self.true_bias, *self.ekf_bias])
+        self.csv.writerow([round(t - self.t0, 4), int(self.drift_on), int(self.iron_on),
+                           self.throttle, *self.truth, *vis, *self.ekf, *self.ekf_std, *gyro,
+                           *self.true_bias, *self.ekf_bias, *self.true_mag_bias, *self.ekf_mag_bias])
 
     @property
     def drift_on(self):
         return any(abs(b) > 0 for b in self.true_bias)
+
+    @property
+    def iron_on(self):
+        return any(abs(b) > 0 for b in self.true_mag_bias)
 
     def print_status(self):
         if self.truth is None:
@@ -119,18 +135,21 @@ class MonitorNode(Node):
         self.file.flush()
         deg = math.degrees
 
-        def err(est):
+        def err(est, n=3):
             if est is None:
-                return '   --      --  '
-            e = wrap_angle(np.array(est[:2]) - self.truth[:2])
-            return f'{deg(e[0]):+6.2f} {deg(e[1]):+6.2f}'
+                return ' '.join(['  --  '] * n)
+            e = wrap_angle(np.array(est[:n]) - self.truth[:n])
+            return ' '.join(f'{deg(x):+6.2f}' for x in e)
 
-        line = (f'[drift {"ON " if self.drift_on else "OFF"}] '
-                f'truth R {deg(self.truth[0]):+6.1f} P {deg(self.truth[1]):+6.1f} | '
-                f'error R/P [deg]: vision {err(self.vision)}  ekf {err(self.ekf)}  '
-                f'gyro-only {err(self.gyro)} | bias [deg/s] '
-                f'true {self.fmt_bias(self.true_bias)} ekf {self.fmt_bias(self.ekf_bias)}')
+        line = (f'[drift {"ON " if self.drift_on else "OFF"} iron {"ON " if self.iron_on else "OFF"} '
+                f'thr {self.throttle:4.2f}] truth R {deg(self.truth[0]):+6.1f} P {deg(self.truth[1]):+6.1f} '
+                f'Y {deg(self.truth[2]):+6.1f} | error [deg]: vision R/P {err(self.vision, 2)}  '
+                f'ekf R/P/Y {err(self.ekf)} (yaw 3sd {3 * deg(self.ekf_std[2]):4.1f})  '
+                f'gyro-only R/P/Y {err(self.gyro)}')
+        biases = (f'    gyro bias [deg/s] true {self.fmt(self.true_bias, deg)} ekf {self.fmt(self.ekf_bias, deg)}'
+                  f' | mag bias [uT] true {self.fmt(self.true_mag_bias)} ekf {self.fmt(self.ekf_mag_bias)}')
         self.get_logger().info(line)
+        self.get_logger().info(biases)
 
         self.n_status += 1
         if self.n_status % 10 == 0 and len(self.vision_errors) >= 50:
@@ -141,8 +160,8 @@ class MonitorNode(Node):
                 f'-> sigma_vision_deg: [{e[:, 0].std():.2f}, {e[:, 1].std():.2f}]')
 
     @staticmethod
-    def fmt_bias(b):
-        return '[' + ' '.join(f'{math.degrees(x):+5.2f}' for x in b) + ']'
+    def fmt(b, f=lambda x: x):
+        return '[' + ' '.join(f'{f(x):+5.2f}' for x in b) + ']'
 
     def destroy_node(self):
         self.file.close()
