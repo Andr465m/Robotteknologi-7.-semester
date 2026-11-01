@@ -1,46 +1,77 @@
-"""Vision-aided roll/pitch EKF (Section 5.4, Figure 5.2).
+"""GNSS-free attitude EKF: gyro + stereo vision + 3-D magnetometer + barometer.
 
-The gyro drives the prediction, the stereo roll/pitch the update. For
-comparison the node also integrates the same gyro without any correction
-("gyro only"), which is what drifts when the IMU bias is switched on.
+The gyro drives the prediction, the stereo roll/pitch and the magnetometer
+field the updates. The barometric altitude sets the vision noise (the plane
+fit gets worse with height). For comparison the node also integrates the
+same gyro without any correction ("gyro only").
 
-    sub  /imu/gyro            sensor_msgs/Imu  (FRD, from imu_drift)
+    sub  /imu/gyro            sensor_msgs/Imu            (FRD, from imu_drift)
     sub  /vision/attitude     geometry_msgs/Vector3Stamped
-    pub  /ekf/attitude        geometry_msgs/Vector3Stamped  x=roll, y=pitch [rad]
+    sub  /mag/field           sensor_msgs/MagneticField  (FRD, from mag_iron)
+    sub  /baro/pressure       sensor_msgs/FluidPressure  (from the gz bridge)
+    pub  /ekf/attitude        geometry_msgs/Vector3Stamped  x=roll, y=pitch, z=yaw [rad]
+    pub  /ekf/attitude_std    geometry_msgs/Vector3Stamped  1-sigma of the above [rad]
     pub  /ekf/bias            geometry_msgs/Vector3Stamped  estimated gyro bias [rad/s]
+    pub  /ekf/mag_bias        geometry_msgs/Vector3Stamped  estimated magnetometer bias [uT]
     pub  /ekf/nis             std_msgs/Float64              NIS of every vision update
+    pub  /ekf/mag_nis         std_msgs/Float64              NIS of every magnetometer update
     pub  /gyro_only/attitude  geometry_msgs/Vector3Stamped
 """
 import numpy as np
 import rclpy
 from geometry_msgs.msg import Vector3Stamped
 from rclpy.node import Node
-from sensor_msgs.msg import Imu
+from sensor_msgs.msg import FluidPressure, Imu, MagneticField
 from std_msgs.msg import Float64
 
-from .attitude_ekf import AttitudeEKF, euler_rates
+from .attitude_ekf import DISTURBED, AttitudeEKF, euler_rates
 from .frames import wrap_angle
 from .imu_drift_node import IMU_QOS
+
+TESLA_TO_UT = 1e6
 
 
 def stamp_to_sec(stamp):
     return stamp.sec + 1e-9 * stamp.nanosec
 
 
+def pressure_altitude(p, p0):
+    """Height [m] above the reference pressure p0 (standard atmosphere)."""
+    return 44330.8 * (1.0 - (p / p0) ** 0.190263)
+
+
 class AttitudeEkfNode(Node):
     def __init__(self):
         super().__init__('attitude_ekf')
-        sigma_gyro = self.declare_parameter('sigma_gyro', 0.002).value
-        sigma_bias_walk = self.declare_parameter('sigma_bias_walk', 0.0005).value
-        sigma_vision = np.radians(self.declare_parameter('sigma_vision_deg', [0.5, 0.5]).value)
-        self.max_rejects = self.declare_parameter('max_consecutive_rejects', 30).value
-        publish_rate = self.declare_parameter('publish_rate', 50.0).value
+        par = self.declare_parameter
+        sigma_gyro = par('sigma_gyro', 0.002).value
+        sigma_bias_walk = par('sigma_bias_walk', 0.0005).value
+        self.sigma_vision_ref = np.radians(par('sigma_vision_deg', [0.3, 0.3]).value)
+        self.vision_ref_altitude = par('vision_ref_altitude', 30.0).value
+        self.max_rejects = par('max_consecutive_rejects', 30).value
+        m_ned = par('mag_field_ned_uT', [21.6, 1.0, 42.9]).value
+        sigma_mag = par('sigma_mag_uT', 0.5).value
+        sigma_mag_bias_walk = par('sigma_mag_bias_walk', 0.1).value
+        self.mag_bias0 = np.array(par('mag_bias_prior_uT', [0.0, 0.0, 0.0]).value)
+        self.sigma_mag_bias0 = par('sigma_mag_bias0_uT', 8.0).value
+        mag_norm_tol = par('mag_norm_tol', 0.05).value
+        mag_dip_tol = np.radians(par('mag_dip_tol_deg', 3.0).value)
+        mag_max_rejects = par('mag_max_rejects', 5).value
+        sigma_mag_jump = par('sigma_mag_jump_uT', 3.0).value
+        self.mag_every = 1.0 / par('mag_fuse_rate', 10.0).value
+        publish_rate = par('publish_rate', 50.0).value
 
-        self.ekf = AttitudeEKF(sigma_gyro, sigma_bias_walk, np.diag(sigma_vision ** 2))
+        self.ekf = AttitudeEKF(sigma_gyro, sigma_bias_walk, np.diag(self.sigma_vision_ref ** 2),
+                               m_ned, sigma_mag, sigma_mag_bias_walk, mag_norm_tol, mag_dip_tol,
+                               mag_max_rejects, sigma_mag_jump)
         self.initialized = False
-        self.gyro_only = np.zeros(2)     # [phi, theta] integrated without correction
+        self.gyro_only = np.zeros(3)     # [phi, theta, psi] integrated without correction
         self.last_gyro_t = None
         self.rejects = 0
+        self.last_mag = None             # newest field sample [uT]
+        self.last_mag_fused = -np.inf
+        self.p0 = None                   # pressure at start-up (ground) [Pa]
+        self.altitude = None             # barometric height above start [m]
         self.publish_every = max(1, int(round(250.0 / publish_rate)))   # IMU runs at 250 Hz
         self.n_gyro = 0
 
@@ -48,11 +79,16 @@ class AttitudeEkfNode(Node):
         # being dropped (a dropped sample is rotation lost from the integration)
         self.create_subscription(Imu, 'imu/gyro', self.on_gyro, IMU_QOS)
         self.create_subscription(Vector3Stamped, 'vision/attitude', self.on_vision, 10)
+        self.create_subscription(MagneticField, 'mag/field', self.on_mag, 50)
+        self.create_subscription(FluidPressure, 'baro/pressure', self.on_baro, 10)
         self.pub_att = self.create_publisher(Vector3Stamped, 'ekf/attitude', 10)
+        self.pub_std = self.create_publisher(Vector3Stamped, 'ekf/attitude_std', 10)
         self.pub_bias = self.create_publisher(Vector3Stamped, 'ekf/bias', 10)
+        self.pub_mag_bias = self.create_publisher(Vector3Stamped, 'ekf/mag_bias', 10)
         self.pub_nis = self.create_publisher(Float64, 'ekf/nis', 10)
+        self.pub_mag_nis = self.create_publisher(Float64, 'ekf/mag_nis', 10)
         self.pub_gyro_only = self.create_publisher(Vector3Stamped, 'gyro_only/attitude', 10)
-        self.get_logger().info('waiting for the first vision measurement to initialise')
+        self.get_logger().info('waiting for the first vision and magnetometer samples to initialise')
 
     def on_gyro(self, msg):
         t = stamp_to_sec(msg.header.stamp)
@@ -67,27 +103,65 @@ class AttitudeEkfNode(Node):
         gyro = np.array([w.x, w.y, w.z])
         self.ekf.predict(gyro, dt)
 
-        phi_dot, theta_dot = euler_rates(*self.gyro_only, *gyro)
-        self.gyro_only += dt * np.array([phi_dot, theta_dot])
-        self.gyro_only[0] = wrap_angle(self.gyro_only[0])
+        self.gyro_only += dt * np.array(euler_rates(*self.gyro_only[:2], *gyro))
+        self.gyro_only[[0, 2]] = wrap_angle(self.gyro_only[[0, 2]])
 
         self.n_gyro += 1
         if self.n_gyro % self.publish_every == 0:
             self.publish(msg.header)
 
+    def on_baro(self, msg):
+        if self.p0 is None:
+            self.p0 = msg.fluid_pressure
+        self.altitude = pressure_altitude(msg.fluid_pressure, self.p0)
+
+    def vision_noise(self):
+        """Vision covariance at the barometric altitude: above the reference altitude
+        the disparity-plane angle error grows linearly with height (disparity ~ 1 /
+        height). Below it the measured std is kept (not assumed to get better)."""
+        h = self.vision_ref_altitude if self.altitude is None else self.altitude
+        scale = max(1.0, h / self.vision_ref_altitude)
+        return np.diag((self.sigma_vision_ref * scale) ** 2)
+
+    def on_mag(self, msg):
+        f = msg.magnetic_field
+        self.last_mag = np.array([f.x, f.y, f.z]) * TESLA_TO_UT
+        t = stamp_to_sec(msg.header.stamp)
+        # 100 Hz in, fused at mag_fuse_rate: the field model error is not white,
+        # fusing every sample would make the filter overconfident
+        if not self.initialized or t - self.last_mag_fused < self.mag_every:
+            return
+        self.last_mag_fused = t
+        jumps = self.ekf.mag_jumps
+        status, nis = self.ekf.update_mag(self.last_mag)
+        if status == DISTURBED:
+            self.get_logger().warn('magnetometer rejected: field strength/dip does not match the '
+                                   'model (disturbance?)', throttle_duration_sec=2)
+            return
+        self.pub_mag_nis.publish(Float64(data=nis))
+        if self.ekf.mag_jumps > jumps:
+            self.get_logger().warn('magnetometer bias jumped (throttle change?), widening its '
+                                   'uncertainty', throttle_duration_sec=2)
+
     def on_vision(self, msg):
         y = np.array([msg.vector.x, msg.vector.y])
+        self.ekf.R_vision = self.vision_noise()
         if not self.initialized:
-            self.ekf.initialize(*y)
-            self.gyro_only = y.copy()
+            if self.last_mag is None:
+                self.get_logger().warn('vision is up, waiting for the magnetometer', throttle_duration_sec=5)
+                return
+            self.ekf.initialize(*y, self.last_mag, self.mag_bias0, self.sigma_mag_bias0)
+            self.gyro_only = self.ekf.attitude.copy()
             self.initialized = True
-            self.get_logger().info(f'initialised at roll {np.degrees(y[0]):.1f} deg, '
-                                   f'pitch {np.degrees(y[1]):.1f} deg')
+            r, p, yaw = np.degrees(self.ekf.attitude)
+            self.get_logger().info(f'initialised at roll {r:.1f}, pitch {p:.1f}, yaw {yaw:.1f} deg '
+                                   f'(yaw std {np.degrees(self.ekf.attitude_std[2]):.1f} deg until '
+                                   'the first turns make the magnetometer bias observable)')
             return
 
         # NOTE: the image is a few ms older than the latest gyro sample; this
         # latency is ignored to keep the filter simple.
-        accepted, nis = self.ekf.update(y)
+        accepted, nis = self.ekf.update_vision(y)
         self.pub_nis.publish(Float64(data=nis))
         if accepted:
             self.rejects = 0
@@ -96,17 +170,17 @@ class AttitudeEkfNode(Node):
         self.get_logger().warn(f'vision update rejected (NIS {nis:.1f})', throttle_duration_sec=2)
         if self.rejects >= self.max_rejects:
             # The filter has lost track of the vision measurement for too long; restart
-            # the attitude from vision but keep the bias estimate.
-            bias = self.ekf.bias.copy()
-            self.ekf.initialize(*y)
-            self.ekf.x[2:5] = bias
+            # roll/pitch from vision (yaw and the biases are kept)
+            self.ekf.reset_tilt(*y)
             self.rejects = 0
-            self.get_logger().error('too many rejected updates, re-initialised attitude from vision')
+            self.get_logger().error('too many rejected updates, re-initialised roll/pitch from vision')
 
     def publish(self, header):
-        for pub, values in [(self.pub_att, (*self.ekf.x[:2], 0.0)),
+        for pub, values in [(self.pub_att, self.ekf.attitude),
+                            (self.pub_std, self.ekf.attitude_std),
                             (self.pub_bias, self.ekf.bias),
-                            (self.pub_gyro_only, (*self.gyro_only, 0.0))]:
+                            (self.pub_mag_bias, self.ekf.mag_bias),
+                            (self.pub_gyro_only, self.gyro_only)]:
             m = Vector3Stamped()
             m.header = header
             m.vector.x, m.vector.y, m.vector.z = (float(v) for v in values)
