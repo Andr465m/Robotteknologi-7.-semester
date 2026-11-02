@@ -50,6 +50,9 @@ param set-default NAV_ACC_RAD 15
 # No data-link-loss failsafe: lets the plane arm and fly without QGC
 # (otherwise arming is denied with "No connection to the GCS")
 param set-default NAV_DLL_ACT 0
+# No manual-control-loss failsafe in mission and auto modes (takeoff, hold,
+# loiter): a short QGC joystick dropout otherwise sends the plane home
+param set-default COM_RCL_EXCEPT 7
 # Allow missions without a landing (the "line" pattern loops forever)
 param set-default MIS_TKO_LAND_REQ 0
 

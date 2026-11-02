@@ -1,0 +1,1333 @@
+{
+  "configById": {
+    "Image!sa1": {
+      "foxglovePanelTitle": "Left camera",
+      "imageMode": {
+        "imageTopic": "/stereo/left/image_raw"
+      }
+    },
+    "Image!sa2": {
+      "foxglovePanelTitle": "Vision matches (coloured by disparity)",
+      "imageMode": {
+        "imageTopic": "/vision/debug_image"
+      }
+    },
+    "Plot!sa1": {
+      "foxglovePanelTitle": "Roll [deg]",
+      "paths": [
+        {
+          "value": "/ground_truth/attitude.vector.x.@degrees",
+          "enabled": true,
+          "timestampMethod": "receiveTime",
+          "label": "truth",
+          "color": "#2ca02c"
+        },
+        {
+          "value": "/ekf/attitude.vector.x.@degrees",
+          "enabled": true,
+          "timestampMethod": "receiveTime",
+          "label": "EKF",
+          "color": "#1f77b4"
+        },
+        {
+          "value": "/vision/attitude.vector.x.@degrees",
+          "enabled": true,
+          "timestampMethod": "receiveTime",
+          "label": "vision",
+          "color": "#ff7f0e"
+        },
+        {
+          "value": "/gyro_only/attitude.vector.x.@degrees",
+          "enabled": true,
+          "timestampMethod": "receiveTime",
+          "label": "gyro only",
+          "color": "#d62728"
+        }
+      ],
+      "showXAxisLabels": true,
+      "showYAxisLabels": true,
+      "showLegend": true,
+      "legendDisplay": "floating",
+      "showPlotValuesInLegend": true,
+      "isSynced": true,
+      "xAxisVal": "timestamp",
+      "sidebarDimension": 240,
+      "followingViewWidth": 60
+    },
+    "Plot!sa2": {
+      "foxglovePanelTitle": "Pitch [deg]",
+      "paths": [
+        {
+          "value": "/ground_truth/attitude.vector.y.@degrees",
+          "enabled": true,
+          "timestampMethod": "receiveTime",
+          "label": "truth",
+          "color": "#2ca02c"
+        },
+        {
+          "value": "/ekf/attitude.vector.y.@degrees",
+          "enabled": true,
+          "timestampMethod": "receiveTime",
+          "label": "EKF",
+          "color": "#1f77b4"
+        },
+        {
+          "value": "/vision/attitude.vector.y.@degrees",
+          "enabled": true,
+          "timestampMethod": "receiveTime",
+          "label": "vision",
+          "color": "#ff7f0e"
+        },
+        {
+          "value": "/gyro_only/attitude.vector.y.@degrees",
+          "enabled": true,
+          "timestampMethod": "receiveTime",
+          "label": "gyro only",
+          "color": "#d62728"
+        }
+      ],
+      "showXAxisLabels": true,
+      "showYAxisLabels": true,
+      "showLegend": true,
+      "legendDisplay": "floating",
+      "showPlotValuesInLegend": true,
+      "isSynced": true,
+      "xAxisVal": "timestamp",
+      "sidebarDimension": 240,
+      "followingViewWidth": 60
+    },
+    "Plot!sa3": {
+      "foxglovePanelTitle": "Yaw [deg]",
+      "paths": [
+        {
+          "value": "/ground_truth/attitude.vector.z.@degrees",
+          "enabled": true,
+          "timestampMethod": "receiveTime",
+          "label": "truth",
+          "color": "#2ca02c"
+        },
+        {
+          "value": "/ekf/attitude.vector.z.@degrees",
+          "enabled": true,
+          "timestampMethod": "receiveTime",
+          "label": "EKF",
+          "color": "#1f77b4"
+        },
+        {
+          "value": "/gyro_only/attitude.vector.z.@degrees",
+          "enabled": true,
+          "timestampMethod": "receiveTime",
+          "label": "gyro only",
+          "color": "#d62728"
+        }
+      ],
+      "showXAxisLabels": true,
+      "showYAxisLabels": true,
+      "showLegend": true,
+      "legendDisplay": "floating",
+      "showPlotValuesInLegend": true,
+      "isSynced": true,
+      "xAxisVal": "timestamp",
+      "sidebarDimension": 240,
+      "followingViewWidth": 60
+    },
+    "Plot!sa4": {
+      "foxglovePanelTitle": "Track, top view (x East, y North) [m]",
+      "paths": [
+        {
+          "value": "/ground_truth/odom.pose.pose.position.y",
+          "enabled": true,
+          "timestampMethod": "receiveTime",
+          "label": "track",
+          "color": "#1f77b4"
+        }
+      ],
+      "showXAxisLabels": true,
+      "showYAxisLabels": true,
+      "showLegend": true,
+      "legendDisplay": "floating",
+      "showPlotValuesInLegend": true,
+      "isSynced": false,
+      "xAxisVal": "custom",
+      "sidebarDimension": 240,
+      "followingViewWidth": 60,
+      "xAxisPath": {
+        "value": "/ground_truth/odom.pose.pose.position.x",
+        "enabled": true
+      }
+    },
+    "Plot!sa5": {
+      "foxglovePanelTitle": "Height [m]",
+      "paths": [
+        {
+          "value": "/ground_truth/odom.pose.pose.position.z",
+          "enabled": true,
+          "timestampMethod": "receiveTime",
+          "label": "truth",
+          "color": "#2ca02c"
+        },
+        {
+          "value": "/baro/height.data",
+          "enabled": true,
+          "timestampMethod": "receiveTime",
+          "label": "baro",
+          "color": "#9467bd"
+        },
+        {
+          "value": "/vision/attitude.vector.z",
+          "enabled": true,
+          "timestampMethod": "receiveTime",
+          "label": "vision (stereo)",
+          "color": "#ff7f0e"
+        }
+      ],
+      "showXAxisLabels": true,
+      "showYAxisLabels": true,
+      "showLegend": true,
+      "legendDisplay": "floating",
+      "showPlotValuesInLegend": true,
+      "isSynced": true,
+      "xAxisVal": "timestamp",
+      "sidebarDimension": 240,
+      "followingViewWidth": 120
+    },
+    "Plot!sa6": {
+      "foxglovePanelTitle": "EKF attitude error [deg]",
+      "paths": [
+        {
+          "value": "/studio_script/attitude_error.ekf_roll",
+          "enabled": true,
+          "timestampMethod": "receiveTime",
+          "label": "roll",
+          "color": "#d62728"
+        },
+        {
+          "value": "/studio_script/attitude_error.ekf_pitch",
+          "enabled": true,
+          "timestampMethod": "receiveTime",
+          "label": "pitch",
+          "color": "#2ca02c"
+        },
+        {
+          "value": "/studio_script/attitude_error.ekf_yaw",
+          "enabled": true,
+          "timestampMethod": "receiveTime",
+          "label": "yaw",
+          "color": "#1f77b4"
+        }
+      ],
+      "showXAxisLabels": true,
+      "showYAxisLabels": true,
+      "showLegend": true,
+      "legendDisplay": "floating",
+      "showPlotValuesInLegend": true,
+      "isSynced": true,
+      "xAxisVal": "timestamp",
+      "sidebarDimension": 240,
+      "followingViewWidth": 120
+    },
+    "Button.Button!sa1": {
+      "foxglovePanelTitle": "/imu_drift/enable",
+      "outputMode": "service",
+      "name": "/imu_drift/enable",
+      "buttonMode": "toggle",
+      "inactiveColor": "#2ca02c",
+      "inactiveText": "Enable drift",
+      "activeColor": "#d62728",
+      "activeText": "Disable drift"
+    },
+    "Button.Button!sa2": {
+      "foxglovePanelTitle": "/mag_iron/enable",
+      "outputMode": "service",
+      "name": "/mag_iron/enable",
+      "buttonMode": "toggle",
+      "inactiveColor": "#2ca02c",
+      "inactiveText": "Enable iron",
+      "activeColor": "#d62728",
+      "activeText": "Disable iron"
+    },
+    "Flight Indicators.AttitudeIndicator!sa1": {
+      "foxglovePanelTitle": "EKF attitude",
+      "pitchPath": "/studio_script/instruments.ekf_pitch",
+      "rollPath": "/studio_script/instruments.ekf_roll"
+    },
+    "Gauge!sa1": {
+      "foxglovePanelTitle": "Throttle",
+      "path": "/motor/throttle.data",
+      "minValue": 0,
+      "maxValue": 1,
+      "colorMode": "colormap",
+      "colorMap": "red-yellow-green",
+      "gradient": [
+        "#0000ff",
+        "#ff00ff"
+      ],
+      "reverse": false
+    },
+    "3D!sa1": {
+      "foxglovePanelTitle": "3D: true flight path (Odometry to Pose Converter trail)",
+      "followTf": "rc_cessna_stereo_0/odom",
+      "followMode": "follow-none",
+      "cameraState": {
+        "perspective": true,
+        "distance": 350,
+        "phi": 55,
+        "thetaOffset": 45,
+        "targetOffset": [
+          0,
+          0,
+          0
+        ],
+        "target": [
+          0,
+          0,
+          0
+        ],
+        "targetOrientation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "fovy": 45,
+        "near": 0.5,
+        "far": 5000
+      },
+      "scene": {
+        "enableStats": false
+      },
+      "topics": {
+        "/ground_truth/odom": {
+          "visible": true,
+          "convertTo": "foxglove.SceneUpdate"
+        }
+      },
+      "layers": {
+        "grid": {
+          "layerId": "foxglove.Grid",
+          "instanceId": "grid",
+          "label": "Grid (20 m)",
+          "visible": true,
+          "frameLocked": true,
+          "size": 600,
+          "divisions": 30,
+          "lineWidth": 1,
+          "color": "#248eff80",
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "order": 1
+        }
+      }
+    },
+    "Flight Indicators.AttitudeIndicator!sa2": {
+      "foxglovePanelTitle": "Attitude: truth",
+      "pitchPath": "/studio_script/instruments.truth_pitch",
+      "rollPath": "/studio_script/instruments.truth_roll"
+    },
+    "Flight Indicators.AttitudeIndicator!sa3": {
+      "foxglovePanelTitle": "Attitude: EKF",
+      "pitchPath": "/studio_script/instruments.ekf_pitch",
+      "rollPath": "/studio_script/instruments.ekf_roll"
+    },
+    "Flight Indicators.AttitudeIndicator!sa4": {
+      "foxglovePanelTitle": "Attitude: gyro only",
+      "pitchPath": "/studio_script/instruments.gyro_pitch",
+      "rollPath": "/studio_script/instruments.gyro_roll"
+    },
+    "Flight Indicators.HeadingIndicator!sa1": {
+      "foxglovePanelTitle": "Heading: truth",
+      "headingPath": "/studio_script/instruments.truth_heading"
+    },
+    "Flight Indicators.HeadingIndicator!sa2": {
+      "foxglovePanelTitle": "Heading: EKF",
+      "headingPath": "/studio_script/instruments.ekf_heading"
+    },
+    "Flight Indicators.HeadingIndicator!sa3": {
+      "foxglovePanelTitle": "Heading: gyro only",
+      "headingPath": "/studio_script/instruments.gyro_heading"
+    },
+    "Flight Indicators.Airspeed!sa1": {
+      "foxglovePanelTitle": "Ground speed [m/s]",
+      "speedPath": "/studio_script/instruments.speed_ms"
+    },
+    "Flight Indicators.Altimeter!sa1": {
+      "foxglovePanelTitle": "Baro height [m] (dial x100 m)",
+      "altitudePath": "/baro/height.data"
+    },
+    "Flight Indicators.Variometer!sa1": {
+      "foxglovePanelTitle": "Climb [m/s] (stop at 1.95)",
+      "varioPath": "/studio_script/instruments.climb_mm_s"
+    },
+    "Flight Indicators.TurnCoordinator!sa1": {
+      "foxglovePanelTitle": "Turn (true)",
+      "turnPath": "/studio_script/instruments.turn_needle"
+    },
+    "Plot!sa7": {
+      "foxglovePanelTitle": "Roll error, EKF with 3 sigma [deg]",
+      "paths": [
+        {
+          "value": "/studio_script/attitude_error.ekf_roll",
+          "enabled": true,
+          "timestampMethod": "receiveTime",
+          "label": "EKF error",
+          "color": "#1f77b4"
+        },
+        {
+          "value": "/studio_script/attitude_error.ekf_roll_3sd",
+          "enabled": true,
+          "timestampMethod": "receiveTime",
+          "label": "+3 sigma",
+          "color": "#7f7f7f"
+        },
+        {
+          "value": "/studio_script/attitude_error.ekf_roll_m3sd",
+          "enabled": true,
+          "timestampMethod": "receiveTime",
+          "label": "-3 sigma",
+          "color": "#7f7f7f"
+        },
+        {
+          "value": "/studio_script/attitude_error.vision_roll",
+          "enabled": true,
+          "timestampMethod": "receiveTime",
+          "label": "vision error",
+          "color": "#ff7f0e"
+        }
+      ],
+      "showXAxisLabels": true,
+      "showYAxisLabels": true,
+      "showLegend": true,
+      "legendDisplay": "floating",
+      "showPlotValuesInLegend": true,
+      "isSynced": true,
+      "xAxisVal": "timestamp",
+      "sidebarDimension": 240,
+      "followingViewWidth": 120
+    },
+    "Plot!sa8": {
+      "foxglovePanelTitle": "Pitch error, EKF with 3 sigma [deg]",
+      "paths": [
+        {
+          "value": "/studio_script/attitude_error.ekf_pitch",
+          "enabled": true,
+          "timestampMethod": "receiveTime",
+          "label": "EKF error",
+          "color": "#1f77b4"
+        },
+        {
+          "value": "/studio_script/attitude_error.ekf_pitch_3sd",
+          "enabled": true,
+          "timestampMethod": "receiveTime",
+          "label": "+3 sigma",
+          "color": "#7f7f7f"
+        },
+        {
+          "value": "/studio_script/attitude_error.ekf_pitch_m3sd",
+          "enabled": true,
+          "timestampMethod": "receiveTime",
+          "label": "-3 sigma",
+          "color": "#7f7f7f"
+        },
+        {
+          "value": "/studio_script/attitude_error.vision_pitch",
+          "enabled": true,
+          "timestampMethod": "receiveTime",
+          "label": "vision error",
+          "color": "#ff7f0e"
+        }
+      ],
+      "showXAxisLabels": true,
+      "showYAxisLabels": true,
+      "showLegend": true,
+      "legendDisplay": "floating",
+      "showPlotValuesInLegend": true,
+      "isSynced": true,
+      "xAxisVal": "timestamp",
+      "sidebarDimension": 240,
+      "followingViewWidth": 120
+    },
+    "Plot!sa9": {
+      "foxglovePanelTitle": "Yaw error, EKF with 3 sigma [deg]",
+      "paths": [
+        {
+          "value": "/studio_script/attitude_error.ekf_yaw",
+          "enabled": true,
+          "timestampMethod": "receiveTime",
+          "label": "EKF error",
+          "color": "#1f77b4"
+        },
+        {
+          "value": "/studio_script/attitude_error.ekf_yaw_3sd",
+          "enabled": true,
+          "timestampMethod": "receiveTime",
+          "label": "+3 sigma",
+          "color": "#7f7f7f"
+        },
+        {
+          "value": "/studio_script/attitude_error.ekf_yaw_m3sd",
+          "enabled": true,
+          "timestampMethod": "receiveTime",
+          "label": "-3 sigma",
+          "color": "#7f7f7f"
+        }
+      ],
+      "showXAxisLabels": true,
+      "showYAxisLabels": true,
+      "showLegend": true,
+      "legendDisplay": "floating",
+      "showPlotValuesInLegend": true,
+      "isSynced": true,
+      "xAxisVal": "timestamp",
+      "sidebarDimension": 240,
+      "followingViewWidth": 120
+    },
+    "Plot!sa10": {
+      "foxglovePanelTitle": "Gyro-only error (uncorrected drift) [deg]",
+      "paths": [
+        {
+          "value": "/studio_script/attitude_error.gyro_roll",
+          "enabled": true,
+          "timestampMethod": "receiveTime",
+          "label": "roll",
+          "color": "#d62728"
+        },
+        {
+          "value": "/studio_script/attitude_error.gyro_pitch",
+          "enabled": true,
+          "timestampMethod": "receiveTime",
+          "label": "pitch",
+          "color": "#2ca02c"
+        },
+        {
+          "value": "/studio_script/attitude_error.gyro_yaw",
+          "enabled": true,
+          "timestampMethod": "receiveTime",
+          "label": "yaw",
+          "color": "#1f77b4"
+        }
+      ],
+      "showXAxisLabels": true,
+      "showYAxisLabels": true,
+      "showLegend": true,
+      "legendDisplay": "floating",
+      "showPlotValuesInLegend": true,
+      "isSynced": true,
+      "xAxisVal": "timestamp",
+      "sidebarDimension": 240,
+      "followingViewWidth": 300
+    },
+    "Plot!sa11": {
+      "foxglovePanelTitle": "EKF 1-sigma [deg]",
+      "paths": [
+        {
+          "value": "/ekf/attitude_std.vector.x.@degrees",
+          "enabled": true,
+          "timestampMethod": "receiveTime",
+          "label": "roll",
+          "color": "#d62728"
+        },
+        {
+          "value": "/ekf/attitude_std.vector.y.@degrees",
+          "enabled": true,
+          "timestampMethod": "receiveTime",
+          "label": "pitch",
+          "color": "#2ca02c"
+        },
+        {
+          "value": "/ekf/attitude_std.vector.z.@degrees",
+          "enabled": true,
+          "timestampMethod": "receiveTime",
+          "label": "yaw",
+          "color": "#1f77b4"
+        }
+      ],
+      "showXAxisLabels": true,
+      "showYAxisLabels": true,
+      "showLegend": true,
+      "legendDisplay": "floating",
+      "showPlotValuesInLegend": true,
+      "isSynced": true,
+      "xAxisVal": "timestamp",
+      "sidebarDimension": 240,
+      "followingViewWidth": 300,
+      "minYValue": 0
+    },
+    "Plot!sa12": {
+      "foxglovePanelTitle": "Vision NIS (99 % gate 9.21, above = rejected)",
+      "paths": [
+        {
+          "value": "/ekf/nis.data",
+          "enabled": true,
+          "timestampMethod": "receiveTime",
+          "label": "vision NIS",
+          "color": "#ff7f0e"
+        }
+      ],
+      "showXAxisLabels": true,
+      "showYAxisLabels": true,
+      "showLegend": true,
+      "legendDisplay": "floating",
+      "showPlotValuesInLegend": true,
+      "isSynced": true,
+      "xAxisVal": "timestamp",
+      "sidebarDimension": 240,
+      "followingViewWidth": 120,
+      "minYValue": 0,
+      "maxYValue": 30
+    },
+    "Plot!sa13": {
+      "foxglovePanelTitle": "Magnetometer NIS (99 % gate 11.34, above = rejected)",
+      "paths": [
+        {
+          "value": "/ekf/mag_nis.data",
+          "enabled": true,
+          "timestampMethod": "receiveTime",
+          "label": "mag NIS",
+          "color": "#9467bd"
+        }
+      ],
+      "showXAxisLabels": true,
+      "showYAxisLabels": true,
+      "showLegend": true,
+      "legendDisplay": "floating",
+      "showPlotValuesInLegend": true,
+      "isSynced": true,
+      "xAxisVal": "timestamp",
+      "sidebarDimension": 240,
+      "followingViewWidth": 120,
+      "minYValue": 0,
+      "maxYValue": 30
+    },
+    "Plot!sa14": {
+      "foxglovePanelTitle": "Gyro bias p (roll rate) [deg/s]",
+      "paths": [
+        {
+          "value": "/imu_drift/bias.vector.x.@degrees",
+          "enabled": true,
+          "timestampMethod": "receiveTime",
+          "label": "true (injected)",
+          "color": "#2ca02c"
+        },
+        {
+          "value": "/ekf/bias.vector.x.@degrees",
+          "enabled": true,
+          "timestampMethod": "receiveTime",
+          "label": "EKF",
+          "color": "#1f77b4"
+        }
+      ],
+      "showXAxisLabels": true,
+      "showYAxisLabels": true,
+      "showLegend": true,
+      "legendDisplay": "floating",
+      "showPlotValuesInLegend": true,
+      "isSynced": true,
+      "xAxisVal": "timestamp",
+      "sidebarDimension": 240,
+      "followingViewWidth": 600
+    },
+    "Plot!sa15": {
+      "foxglovePanelTitle": "Gyro bias q (pitch rate) [deg/s]",
+      "paths": [
+        {
+          "value": "/imu_drift/bias.vector.y.@degrees",
+          "enabled": true,
+          "timestampMethod": "receiveTime",
+          "label": "true (injected)",
+          "color": "#2ca02c"
+        },
+        {
+          "value": "/ekf/bias.vector.y.@degrees",
+          "enabled": true,
+          "timestampMethod": "receiveTime",
+          "label": "EKF",
+          "color": "#1f77b4"
+        }
+      ],
+      "showXAxisLabels": true,
+      "showYAxisLabels": true,
+      "showLegend": true,
+      "legendDisplay": "floating",
+      "showPlotValuesInLegend": true,
+      "isSynced": true,
+      "xAxisVal": "timestamp",
+      "sidebarDimension": 240,
+      "followingViewWidth": 600
+    },
+    "Plot!sa16": {
+      "foxglovePanelTitle": "Gyro bias r (yaw rate) [deg/s]",
+      "paths": [
+        {
+          "value": "/imu_drift/bias.vector.z.@degrees",
+          "enabled": true,
+          "timestampMethod": "receiveTime",
+          "label": "true (injected)",
+          "color": "#2ca02c"
+        },
+        {
+          "value": "/ekf/bias.vector.z.@degrees",
+          "enabled": true,
+          "timestampMethod": "receiveTime",
+          "label": "EKF",
+          "color": "#1f77b4"
+        }
+      ],
+      "showXAxisLabels": true,
+      "showYAxisLabels": true,
+      "showLegend": true,
+      "legendDisplay": "floating",
+      "showPlotValuesInLegend": true,
+      "isSynced": true,
+      "xAxisVal": "timestamp",
+      "sidebarDimension": 240,
+      "followingViewWidth": 600
+    },
+    "Plot!sa17": {
+      "foxglovePanelTitle": "Magnetometer bias x (forward) [uT]",
+      "paths": [
+        {
+          "value": "/mag_iron/offset.vector.x",
+          "enabled": true,
+          "timestampMethod": "receiveTime",
+          "label": "true (injected)",
+          "color": "#2ca02c"
+        },
+        {
+          "value": "/ekf/mag_bias.vector.x",
+          "enabled": true,
+          "timestampMethod": "receiveTime",
+          "label": "EKF",
+          "color": "#1f77b4"
+        }
+      ],
+      "showXAxisLabels": true,
+      "showYAxisLabels": true,
+      "showLegend": true,
+      "legendDisplay": "floating",
+      "showPlotValuesInLegend": true,
+      "isSynced": true,
+      "xAxisVal": "timestamp",
+      "sidebarDimension": 240,
+      "followingViewWidth": 600
+    },
+    "Plot!sa18": {
+      "foxglovePanelTitle": "Magnetometer bias y (right) [uT]",
+      "paths": [
+        {
+          "value": "/mag_iron/offset.vector.y",
+          "enabled": true,
+          "timestampMethod": "receiveTime",
+          "label": "true (injected)",
+          "color": "#2ca02c"
+        },
+        {
+          "value": "/ekf/mag_bias.vector.y",
+          "enabled": true,
+          "timestampMethod": "receiveTime",
+          "label": "EKF",
+          "color": "#1f77b4"
+        }
+      ],
+      "showXAxisLabels": true,
+      "showYAxisLabels": true,
+      "showLegend": true,
+      "legendDisplay": "floating",
+      "showPlotValuesInLegend": true,
+      "isSynced": true,
+      "xAxisVal": "timestamp",
+      "sidebarDimension": 240,
+      "followingViewWidth": 600
+    },
+    "Plot!sa19": {
+      "foxglovePanelTitle": "Magnetometer bias z (down) [uT]",
+      "paths": [
+        {
+          "value": "/mag_iron/offset.vector.z",
+          "enabled": true,
+          "timestampMethod": "receiveTime",
+          "label": "true (injected)",
+          "color": "#2ca02c"
+        },
+        {
+          "value": "/ekf/mag_bias.vector.z",
+          "enabled": true,
+          "timestampMethod": "receiveTime",
+          "label": "EKF",
+          "color": "#1f77b4"
+        }
+      ],
+      "showXAxisLabels": true,
+      "showYAxisLabels": true,
+      "showLegend": true,
+      "legendDisplay": "floating",
+      "showPlotValuesInLegend": true,
+      "isSynced": true,
+      "xAxisVal": "timestamp",
+      "sidebarDimension": 240,
+      "followingViewWidth": 600
+    },
+    "Plot!sa20": {
+      "foxglovePanelTitle": "Throttle (drives the motor part of the iron offset)",
+      "paths": [
+        {
+          "value": "/motor/throttle.data",
+          "enabled": true,
+          "timestampMethod": "receiveTime",
+          "label": "throttle",
+          "color": "#9467bd"
+        }
+      ],
+      "showXAxisLabels": true,
+      "showYAxisLabels": true,
+      "showLegend": true,
+      "legendDisplay": "floating",
+      "showPlotValuesInLegend": true,
+      "isSynced": true,
+      "xAxisVal": "timestamp",
+      "sidebarDimension": 240,
+      "followingViewWidth": 600,
+      "minYValue": 0,
+      "maxYValue": 1
+    },
+    "Plot!sa21": {
+      "foxglovePanelTitle": "Gyro to the EKF, FRD incl. drift [deg/s]",
+      "paths": [
+        {
+          "value": "/imu/gyro.angular_velocity.x.@degrees",
+          "enabled": true,
+          "timestampMethod": "receiveTime",
+          "label": "x",
+          "color": "#d62728"
+        },
+        {
+          "value": "/imu/gyro.angular_velocity.y.@degrees",
+          "enabled": true,
+          "timestampMethod": "receiveTime",
+          "label": "y",
+          "color": "#2ca02c"
+        },
+        {
+          "value": "/imu/gyro.angular_velocity.z.@degrees",
+          "enabled": true,
+          "timestampMethod": "receiveTime",
+          "label": "z",
+          "color": "#1f77b4"
+        }
+      ],
+      "showXAxisLabels": true,
+      "showYAxisLabels": true,
+      "showLegend": true,
+      "legendDisplay": "floating",
+      "showPlotValuesInLegend": true,
+      "isSynced": true,
+      "xAxisVal": "timestamp",
+      "sidebarDimension": 240,
+      "followingViewWidth": 30
+    },
+    "Plot!sa22": {
+      "foxglovePanelTitle": "Gyro from Gazebo, FLU [deg/s]",
+      "paths": [
+        {
+          "value": "/imu/raw.angular_velocity.x.@degrees",
+          "enabled": true,
+          "timestampMethod": "receiveTime",
+          "label": "x",
+          "color": "#d62728"
+        },
+        {
+          "value": "/imu/raw.angular_velocity.y.@degrees",
+          "enabled": true,
+          "timestampMethod": "receiveTime",
+          "label": "y",
+          "color": "#2ca02c"
+        },
+        {
+          "value": "/imu/raw.angular_velocity.z.@degrees",
+          "enabled": true,
+          "timestampMethod": "receiveTime",
+          "label": "z",
+          "color": "#1f77b4"
+        }
+      ],
+      "showXAxisLabels": true,
+      "showYAxisLabels": true,
+      "showLegend": true,
+      "legendDisplay": "floating",
+      "showPlotValuesInLegend": true,
+      "isSynced": true,
+      "xAxisVal": "timestamp",
+      "sidebarDimension": 240,
+      "followingViewWidth": 30
+    },
+    "Plot!sa23": {
+      "foxglovePanelTitle": "Accelerometer, FLU [m/s^2]",
+      "paths": [
+        {
+          "value": "/imu/raw.linear_acceleration.x",
+          "enabled": true,
+          "timestampMethod": "receiveTime",
+          "label": "x",
+          "color": "#d62728"
+        },
+        {
+          "value": "/imu/raw.linear_acceleration.y",
+          "enabled": true,
+          "timestampMethod": "receiveTime",
+          "label": "y",
+          "color": "#2ca02c"
+        },
+        {
+          "value": "/imu/raw.linear_acceleration.z",
+          "enabled": true,
+          "timestampMethod": "receiveTime",
+          "label": "z",
+          "color": "#1f77b4"
+        }
+      ],
+      "showXAxisLabels": true,
+      "showYAxisLabels": true,
+      "showLegend": true,
+      "legendDisplay": "floating",
+      "showPlotValuesInLegend": true,
+      "isSynced": true,
+      "xAxisVal": "timestamp",
+      "sidebarDimension": 240,
+      "followingViewWidth": 30
+    },
+    "Plot!sa24": {
+      "foxglovePanelTitle": "Magnetometer to the EKF, FRD incl. iron [uT]",
+      "paths": [
+        {
+          "value": "/studio_script/sensors.mag_x",
+          "enabled": true,
+          "timestampMethod": "receiveTime",
+          "label": "x",
+          "color": "#d62728"
+        },
+        {
+          "value": "/studio_script/sensors.mag_y",
+          "enabled": true,
+          "timestampMethod": "receiveTime",
+          "label": "y",
+          "color": "#2ca02c"
+        },
+        {
+          "value": "/studio_script/sensors.mag_z",
+          "enabled": true,
+          "timestampMethod": "receiveTime",
+          "label": "z",
+          "color": "#1f77b4"
+        }
+      ],
+      "showXAxisLabels": true,
+      "showYAxisLabels": true,
+      "showLegend": true,
+      "legendDisplay": "floating",
+      "showPlotValuesInLegend": true,
+      "isSynced": true,
+      "xAxisVal": "timestamp",
+      "sidebarDimension": 240,
+      "followingViewWidth": 120
+    },
+    "Plot!sa25": {
+      "foxglovePanelTitle": "|B| measured vs field model [uT]",
+      "paths": [
+        {
+          "value": "/studio_script/sensors.mag_norm",
+          "enabled": true,
+          "timestampMethod": "receiveTime",
+          "label": "measured",
+          "color": "#9467bd"
+        },
+        {
+          "value": "/studio_script/sensors.mag_norm_model",
+          "enabled": true,
+          "timestampMethod": "receiveTime",
+          "label": "model",
+          "color": "#7f7f7f"
+        }
+      ],
+      "showXAxisLabels": true,
+      "showYAxisLabels": true,
+      "showLegend": true,
+      "legendDisplay": "floating",
+      "showPlotValuesInLegend": true,
+      "isSynced": true,
+      "xAxisVal": "timestamp",
+      "sidebarDimension": 240,
+      "followingViewWidth": 120
+    },
+    "Plot!sa26": {
+      "foxglovePanelTitle": "Barometer [Pa]",
+      "paths": [
+        {
+          "value": "/baro/pressure.fluid_pressure",
+          "enabled": true,
+          "timestampMethod": "receiveTime",
+          "label": "pressure",
+          "color": "#9467bd"
+        }
+      ],
+      "showXAxisLabels": true,
+      "showYAxisLabels": true,
+      "showLegend": true,
+      "legendDisplay": "floating",
+      "showPlotValuesInLegend": true,
+      "isSynced": true,
+      "xAxisVal": "timestamp",
+      "sidebarDimension": 240,
+      "followingViewWidth": 120
+    },
+    "Plot!sa27": {
+      "foxglovePanelTitle": "Ground speed, body forward [m/s]",
+      "paths": [
+        {
+          "value": "/ground_truth/odom.twist.twist.linear.x",
+          "enabled": true,
+          "timestampMethod": "receiveTime",
+          "label": "truth",
+          "color": "#2ca02c"
+        }
+      ],
+      "showXAxisLabels": true,
+      "showYAxisLabels": true,
+      "showLegend": true,
+      "legendDisplay": "floating",
+      "showPlotValuesInLegend": true,
+      "isSynced": true,
+      "xAxisVal": "timestamp",
+      "sidebarDimension": 240,
+      "followingViewWidth": 120
+    },
+    "Plot!sa28": {
+      "foxglovePanelTitle": "Motor speed [rad/s]",
+      "paths": [
+        {
+          "value": "/motor/speed.velocity[0]",
+          "enabled": true,
+          "timestampMethod": "receiveTime",
+          "label": "motor 0",
+          "color": "#d62728"
+        }
+      ],
+      "showXAxisLabels": true,
+      "showYAxisLabels": true,
+      "showLegend": true,
+      "legendDisplay": "floating",
+      "showPlotValuesInLegend": true,
+      "isSynced": true,
+      "xAxisVal": "timestamp",
+      "sidebarDimension": 240,
+      "followingViewWidth": 120
+    },
+    "RawMessages!sa1": {
+      "foxglovePanelTitle": "Vision (roll, pitch [rad], height [m])",
+      "topicPath": "/vision/attitude",
+      "diffEnabled": false,
+      "diffMethod": "custom",
+      "diffTopicPath": "",
+      "showFullMessageForDiff": false,
+      "expansion": "all"
+    },
+    "RosOut!sa1": {
+      "foxglovePanelTitle": "Node log (/rosout)",
+      "searchTerms": [],
+      "minLogLevel": 2,
+      "topicToRender": "/rosout"
+    },
+    "Image!sa3": {
+      "foxglovePanelTitle": "Left camera",
+      "imageMode": {
+        "imageTopic": "/stereo/left/image_raw"
+      }
+    },
+    "Image!sa4": {
+      "foxglovePanelTitle": "Right camera",
+      "imageMode": {
+        "imageTopic": "/stereo/right/image_raw"
+      }
+    },
+    "Image!sa5": {
+      "foxglovePanelTitle": "Vision matches (coloured by disparity)",
+      "imageMode": {
+        "imageTopic": "/vision/debug_image"
+      }
+    },
+    "Tab!sa1": {
+      "activeTabIdx": 0,
+      "tabs": [
+        {
+          "title": "Flight",
+          "layout": {
+            "first": {
+              "first": "Image!sa1",
+              "second": "Image!sa2",
+              "direction": "column",
+              "splitPercentage": 50.0
+            },
+            "second": {
+              "first": {
+                "first": {
+                  "first": "Plot!sa1",
+                  "second": {
+                    "first": "Plot!sa2",
+                    "second": "Plot!sa3",
+                    "direction": "row",
+                    "splitPercentage": 50.0
+                  },
+                  "direction": "row",
+                  "splitPercentage": 33.3
+                },
+                "second": {
+                  "first": "Plot!sa4",
+                  "second": {
+                    "first": "Plot!sa5",
+                    "second": "Plot!sa6",
+                    "direction": "row",
+                    "splitPercentage": 50.0
+                  },
+                  "direction": "row",
+                  "splitPercentage": 33.3
+                },
+                "direction": "column",
+                "splitPercentage": 55.0
+              },
+              "second": {
+                "first": "Button.Button!sa1",
+                "second": {
+                  "first": "Button.Button!sa2",
+                  "second": {
+                    "first": "Flight Indicators.AttitudeIndicator!sa1",
+                    "second": "Gauge!sa1",
+                    "direction": "column",
+                    "splitPercentage": 60.0
+                  },
+                  "direction": "column",
+                  "splitPercentage": 23.1
+                },
+                "direction": "column",
+                "splitPercentage": 18.8
+              },
+              "direction": "row",
+              "splitPercentage": 81.3
+            },
+            "direction": "row",
+            "splitPercentage": 25.0
+          }
+        },
+        {
+          "title": "Cockpit / 3D",
+          "layout": {
+            "first": "3D!sa1",
+            "second": {
+              "first": {
+                "first": "Flight Indicators.AttitudeIndicator!sa2",
+                "second": {
+                  "first": "Flight Indicators.AttitudeIndicator!sa3",
+                  "second": "Flight Indicators.AttitudeIndicator!sa4",
+                  "direction": "row",
+                  "splitPercentage": 50.0
+                },
+                "direction": "row",
+                "splitPercentage": 33.3
+              },
+              "second": {
+                "first": {
+                  "first": "Flight Indicators.HeadingIndicator!sa1",
+                  "second": {
+                    "first": "Flight Indicators.HeadingIndicator!sa2",
+                    "second": "Flight Indicators.HeadingIndicator!sa3",
+                    "direction": "row",
+                    "splitPercentage": 50.0
+                  },
+                  "direction": "row",
+                  "splitPercentage": 33.3
+                },
+                "second": {
+                  "first": "Flight Indicators.Airspeed!sa1",
+                  "second": {
+                    "first": "Flight Indicators.Altimeter!sa1",
+                    "second": {
+                      "first": "Flight Indicators.Variometer!sa1",
+                      "second": "Flight Indicators.TurnCoordinator!sa1",
+                      "direction": "row",
+                      "splitPercentage": 50.0
+                    },
+                    "direction": "row",
+                    "splitPercentage": 33.3
+                  },
+                  "direction": "row",
+                  "splitPercentage": 25.0
+                },
+                "direction": "column",
+                "splitPercentage": 50.0
+              },
+              "direction": "column",
+              "splitPercentage": 33.3
+            },
+            "direction": "row",
+            "splitPercentage": 45.0
+          }
+        },
+        {
+          "title": "EKF",
+          "layout": {
+            "first": {
+              "first": "Plot!sa7",
+              "second": {
+                "first": "Plot!sa8",
+                "second": "Plot!sa9",
+                "direction": "column",
+                "splitPercentage": 50.0
+              },
+              "direction": "column",
+              "splitPercentage": 33.3
+            },
+            "second": {
+              "first": "Plot!sa10",
+              "second": {
+                "first": "Plot!sa11",
+                "second": {
+                  "first": "Plot!sa12",
+                  "second": "Plot!sa13",
+                  "direction": "column",
+                  "splitPercentage": 50.0
+                },
+                "direction": "column",
+                "splitPercentage": 33.3
+              },
+              "direction": "column",
+              "splitPercentage": 25.0
+            },
+            "direction": "row",
+            "splitPercentage": 50.0
+          }
+        },
+        {
+          "title": "Biases / drift",
+          "layout": {
+            "first": {
+              "first": "Plot!sa14",
+              "second": {
+                "first": "Plot!sa15",
+                "second": "Plot!sa16",
+                "direction": "column",
+                "splitPercentage": 50.0
+              },
+              "direction": "column",
+              "splitPercentage": 33.3
+            },
+            "second": {
+              "first": {
+                "first": "Plot!sa17",
+                "second": {
+                  "first": "Plot!sa18",
+                  "second": "Plot!sa19",
+                  "direction": "column",
+                  "splitPercentage": 50.0
+                },
+                "direction": "column",
+                "splitPercentage": 33.3
+              },
+              "second": "Plot!sa20",
+              "direction": "row",
+              "splitPercentage": 66.7
+            },
+            "direction": "row",
+            "splitPercentage": 40.0
+          }
+        },
+        {
+          "title": "Sensors",
+          "layout": {
+            "first": {
+              "first": {
+                "first": "Plot!sa21",
+                "second": {
+                  "first": "Plot!sa22",
+                  "second": "Plot!sa23",
+                  "direction": "column",
+                  "splitPercentage": 50.0
+                },
+                "direction": "column",
+                "splitPercentage": 33.3
+              },
+              "second": {
+                "first": {
+                  "first": "Plot!sa24",
+                  "second": {
+                    "first": "Plot!sa25",
+                    "second": "Plot!sa26",
+                    "direction": "column",
+                    "splitPercentage": 50.0
+                  },
+                  "direction": "column",
+                  "splitPercentage": 33.3
+                },
+                "second": {
+                  "first": "Plot!sa27",
+                  "second": {
+                    "first": "Plot!sa28",
+                    "second": "RawMessages!sa1",
+                    "direction": "column",
+                    "splitPercentage": 50.0
+                  },
+                  "direction": "column",
+                  "splitPercentage": 33.3
+                },
+                "direction": "row",
+                "splitPercentage": 50.0
+              },
+              "direction": "row",
+              "splitPercentage": 33.3
+            },
+            "second": "RosOut!sa1",
+            "direction": "column",
+            "splitPercentage": 75.0
+          }
+        },
+        {
+          "title": "Cameras",
+          "layout": {
+            "first": "Image!sa3",
+            "second": {
+              "first": "Image!sa4",
+              "second": "Image!sa5",
+              "direction": "row",
+              "splitPercentage": 50.0
+            },
+            "direction": "row",
+            "splitPercentage": 33.3
+          }
+        }
+      ]
+    }
+  },
+  "globalVariables": {},
+  "userNodes": {
+    "b3f0c6a2-5d1e-4c7a-9a51-attitudeerr0": {
+      "name": "attitude_error",
+      "sourceCode": "// Attitude errors [deg]: estimate - ground truth, wrapped to +-180 deg.\n// Like monitor_node, the truth is taken at the estimate's own stamp, so the\n// pipeline latency does not show up as an error in fast turns.\nexport const inputs = [\"/ground_truth/attitude\", \"/ekf/attitude\", \"/ekf/attitude_std\",\n                       \"/vision/attitude\", \"/gyro_only/attitude\"];\nexport const output = \"/studio_script/attitude_error\";\n\ntype Output = {\n  ekf_roll: number; ekf_pitch: number; ekf_yaw: number;\n  ekf_roll_3sd: number; ekf_pitch_3sd: number; ekf_yaw_3sd: number;\n  ekf_roll_m3sd: number; ekf_pitch_m3sd: number; ekf_yaw_m3sd: number;\n  vision_roll: number; vision_pitch: number;\n  gyro_roll: number; gyro_pitch: number; gyro_yaw: number;\n};\n\ntype Event = { topic: string; receiveTime: unknown; message: any };\n\nconst DEG = 180 / Math.PI;\nconst truth: { t: number; v: number[] }[] = [];   // 3 s of ground truth at 50 Hz\nlet sd3 = [NaN, NaN, NaN];\nlet vision = [NaN, NaN];\nlet gyro = [NaN, NaN, NaN];\n\nfunction stamp(m: any): number {\n  const s = m.header.stamp;\n  return s.sec + 1e-9 * (s.nsec ?? s.nanosec ?? 0);\n}\n\nfunction vec(m: any): number[] {\n  return [m.vector.x, m.vector.y, m.vector.z];\n}\n\nfunction wrapDeg(a: number): number {\n  return DEG * (a - 2 * Math.PI * Math.round(a / (2 * Math.PI)));\n}\n\nfunction error(m: any, n: number): number[] {\n  const t = stamp(m);\n  let best: number[] | undefined;\n  let bestDt = Infinity;\n  for (const h of truth) {\n    const dt = Math.abs(h.t - t);\n    if (dt < bestDt) { bestDt = dt; best = h.v; }\n  }\n  const est = vec(m).slice(0, n);\n  return best ? est.map((e, i) => wrapDeg(e - best![i])) : est.map(() => NaN);\n}\n\nexport default function script(event: Event): Output | undefined {\n  const m = event.message;\n  switch (event.topic) {\n    case \"/ground_truth/attitude\":\n      truth.push({ t: stamp(m), v: vec(m) });\n      if (truth.length > 150) truth.shift();\n      return undefined;\n    case \"/ekf/attitude_std\":\n      sd3 = vec(m).map((s) => 3 * DEG * s);\n      return undefined;\n    case \"/vision/attitude\":\n      vision = error(m, 2);\n      return undefined;\n    case \"/gyro_only/attitude\":\n      gyro = error(m, 3);\n      return undefined;\n    case \"/ekf/attitude\": {\n      const e = error(m, 3);\n      return {\n        ekf_roll: e[0], ekf_pitch: e[1], ekf_yaw: e[2],\n        ekf_roll_3sd: sd3[0], ekf_pitch_3sd: sd3[1], ekf_yaw_3sd: sd3[2],\n        ekf_roll_m3sd: -sd3[0], ekf_pitch_m3sd: -sd3[1], ekf_yaw_m3sd: -sd3[2],\n        vision_roll: vision[0], vision_pitch: vision[1],\n        gyro_roll: gyro[0], gyro_pitch: gyro[1], gyro_yaw: gyro[2],\n      };\n    }\n  }\n  return undefined;\n}\n"
+    },
+    "e81d4f37-2a9c-4b0e-8c62-sensors00000": {
+      "name": "sensors",
+      "sourceCode": "// Magnetometer in uT (as the EKF sees it: FRD, with the iron offset).\nexport const inputs = [\"/mag/field\"];\nexport const output = \"/studio_script/sensors\";\n\ntype Output = {\n  mag_x: number; mag_y: number; mag_z: number;\n  mag_norm: number; mag_norm_model: number;\n};\n\ntype Event = { topic: string; receiveTime: unknown; message: any };\n\n// params.yaml mag_field_ned_uT: [21.6, 1.0, 42.9]\nconst MAG_NORM_MODEL = Math.hypot(21.6, 1.0, 42.9);\n\nexport default function script(event: Event): Output {\n  const f = event.message.magnetic_field;\n  const mag = [f.x * 1e6, f.y * 1e6, f.z * 1e6];\n  return {\n    mag_x: mag[0], mag_y: mag[1], mag_z: mag[2],\n    mag_norm: Math.hypot(mag[0], mag[1], mag[2]), mag_norm_model: MAG_NORM_MODEL,\n  };\n}\n"
+    },
+    "5c2a9e14-7b3d-4f81-a6c0-instruments0": {
+      "name": "instruments",
+      "sourceCode": "// Values for the cockpit instruments (Flight Indicators extension), which read\n// plain message paths and cannot convert: degrees, m, m/s.\n// Published at the ground truth rate (50 Hz).\nexport const inputs = [\"/ground_truth/odom\", \"/ground_truth/attitude\", \"/ekf/attitude\",\n                       \"/gyro_only/attitude\"];\nexport const output = \"/studio_script/instruments\";\n\ntype Output = {\n  truth_roll: number; truth_pitch: number; truth_heading: number;\n  ekf_roll: number; ekf_pitch: number; ekf_heading: number;\n  gyro_roll: number; gyro_pitch: number; gyro_heading: number;\n  turn_needle: number;   // +-20 = standard-rate turn (3 deg/s), + = right\n  speed_ms: number;      // true ground speed [m/s] (no airspeed sensor in the sim)\n  climb_mm_s: number;    // climb rate from the true height [mm/s], low-pass 0.5 s:\n                         // the variometer divides by 1000, so its dial reads m/s\n};\n\ntype Event = { topic: string; receiveTime: unknown; message: any };\n\nconst DEG = 180 / Math.PI;\nconst NAN3 = [NaN, NaN, NaN];\nlet truth = NAN3, ekf = NAN3, gyro = NAN3;\nlet lastZ: { t: number; z: number } | undefined;\nlet climb = 0;   // [m/s]\n\nfunction deg(m: any): number[] {\n  return [m.vector.x * DEG, m.vector.y * DEG, m.vector.z * DEG];\n}\n\nexport default function script(event: Event): Output | undefined {\n  const m = event.message;\n  switch (event.topic) {\n    case \"/ground_truth/attitude\": truth = deg(m); return undefined;\n    case \"/ekf/attitude\": ekf = deg(m); return undefined;\n    case \"/gyro_only/attitude\": gyro = deg(m); return undefined;\n  }\n  // /ground_truth/odom (Gazebo: position ENU, twist in the body frame FLU)\n  const s = m.header.stamp;\n  const t = s.sec + 1e-9 * (s.nsec ?? s.nanosec ?? 0);\n  const z = m.pose.pose.position.z;\n  if (lastZ && t > lastZ.t) {\n    const dt = t - lastZ.t;\n    climb += (dt / (0.5 + dt)) * ((z - lastZ.z) / dt - climb);\n  }\n  lastZ = { t, z };\n  const v = m.twist.twist.linear;\n  const yawRate = -m.twist.twist.angular.z * DEG;   // FLU z up -> + = right turn\n  return {\n    truth_roll: truth[0], truth_pitch: truth[1], truth_heading: truth[2],\n    ekf_roll: ekf[0], ekf_pitch: ekf[1], ekf_heading: ekf[2],\n    gyro_roll: gyro[0], gyro_pitch: gyro[1], gyro_heading: gyro[2],\n    turn_needle: (20 / 3) * yawRate,\n    speed_ms: Math.hypot(v.x, v.y, v.z),\n    climb_mm_s: 1000 * climb,\n  };\n}\n"
+    }
+  },
+  "playbackConfig": {
+    "speed": 1
+  },
+  "layout": "Tab!sa1"
+}

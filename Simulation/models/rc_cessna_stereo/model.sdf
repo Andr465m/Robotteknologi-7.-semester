@@ -922,7 +922,8 @@
     </plugin>
     <!-- Left Camera -->
     <link name="left_camera_link">
-      <pose>-0.05 0.35 -0.05 0 1.5708 0</pose>
+      <!-- Under the wing: its lower skin is at z = 0.064 here (body.dae) -->
+      <pose>-0.05 0.35 0.06 0 1.5708 0</pose>
       <!-- Without <inertial> SDF defaults to 1 kg / 1 kg m^2, which wrecks the
            flight dynamics of the 1.5 kg plane. 20 g small camera. -->
       <inertial>
@@ -932,10 +933,30 @@
           <iyy>1e-5</iyy><iyz>0</iyz><izz>1e-5</izz>
         </inertia>
       </inertial>
+      <!-- Marker for the GUI: red line from the camera along its optical axis
+           (link x), i.e. down in the plane frame. visibility_flags 2 + the
+           cameras' visibility_mask (all bits but 2) hide it from both stereo
+           cameras, so it is not in the images. -->
+      <visual name="left_camera_marker">
+        <pose>0.1 0 0 0 1.5708 0</pose>
+        <geometry>
+          <cylinder>
+            <radius>0.006</radius>
+            <length>0.2</length>
+          </cylinder>
+        </geometry>
+        <material>
+          <ambient>1 0 0 1</ambient>
+          <diffuse>1 0 0 1</diffuse>
+          <emissive>1 0 0 1</emissive>
+        </material>
+        <visibility_flags>2</visibility_flags>
+      </visual>
       <sensor name="left_camera" type="camera">
         <always_on>1</always_on>
         <update_rate>15</update_rate>
         <camera>
+          <visibility_mask>4294967293</visibility_mask>
           <horizontal_fov>1.57</horizontal_fov>
           <image>
             <width>640</width>
@@ -955,7 +976,7 @@
 
     <!-- Right Camera -->
     <link name="right_camera_link">
-      <pose>-0.05 -0.35 -0.05 0 1.5708 0</pose>
+      <pose>-0.05 -0.35 0.06 0 1.5708 0</pose>
       <inertial>
         <mass>0.02</mass>
         <inertia>
@@ -963,10 +984,27 @@
           <iyy>1e-5</iyy><iyz>0</iyz><izz>1e-5</izz>
         </inertia>
       </inertial>
+      <!-- Marker for the GUI: green line down the optical axis (see the left camera) -->
+      <visual name="right_camera_marker">
+        <pose>0.1 0 0 0 1.5708 0</pose>
+        <geometry>
+          <cylinder>
+            <radius>0.006</radius>
+            <length>0.2</length>
+          </cylinder>
+        </geometry>
+        <material>
+          <ambient>0 1 0 1</ambient>
+          <diffuse>0 1 0 1</diffuse>
+          <emissive>0 1 0 1</emissive>
+        </material>
+        <visibility_flags>2</visibility_flags>
+      </visual>
       <sensor name="right_camera" type="camera">
         <always_on>1</always_on>
         <update_rate>15</update_rate>
         <camera>
+          <visibility_mask>4294967293</visibility_mask>
           <horizontal_fov>1.57</horizontal_fov>
           <image>
             <width>640</width>

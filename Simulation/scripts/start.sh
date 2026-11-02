@@ -27,5 +27,12 @@ WORLD=${PX4_GZ_WORLD:-stereo_field}
 # WSL: let QGroundControl on Windows connect automatically (waits for PX4)
 bash /workspace/Simulation/scripts/qgc_link.sh > /tmp/qgc_link.log 2>&1 &
 
+# The plane's PX4 parameters (PX4_PARAM_*) and spawn height (make_plane.py),
+# and the world's spawn heading (generated worlds: on the runway)
+eval "$(tr -d '\r' < /workspace/Simulation/models/rc_cessna_stereo_scaled/plane.env)"
+ENV_FILE=/workspace/Simulation/worlds/$WORLD.env
+[ -f $ENV_FILE ] && eval "$(tr -d '\r' < $ENV_FILE)"
+export PX4_GZ_MODEL_POSE=0,0,$PLANE_SPAWN_Z,0,0,${SPAWN_YAW:-0}
+
 cd /workspace/Simulation/PX4-Autopilot
 make px4_sitl gz_rc_cessna_stereo

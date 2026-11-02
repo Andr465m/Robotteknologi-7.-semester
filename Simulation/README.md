@@ -12,11 +12,17 @@ Simulation/
 ├── docker/, docker-compose*.yml          the container (ROS 2 Jazzy + Gazebo Harmonic)
 ├── PX4-Autopilot/                        PX4 (git submodule)
 ├── airframes/40031_gz_rc_cessna_stereo   PX4 airframe (uses the stereo_field world)
-├── models/rc_cessna_stereo/              Cessna + 2 down-looking cameras (baseline 0.7 m)
+├── models/rc_cessna_stereo/              Cessna + 2 down-looking cameras (1 m span, baseline 0.7 m);
+│                                         the sim flies a copy scaled to PLANE_SPAN (make_plane.py)
 ├── models/stereo_field_ground/           4 km textured ground (texture generated at start)
+├── models/teuge_terrain/                 real 3-D terrain of Teuge airfield (NL), map data downloaded at start
 ├── worlds/stereo_field.sdf               flight world  (PX4 default world + textured ground)
+├── worlds/teuge.sdf, teuge.env           flight world on the real terrain + spawn pose on the runway
 ├── worlds/vision_bench.sdf               static stereo rig, for testing the vision alone
-├── scripts/                              start.sh, setup.sh, plot_log.py, make_ground_texture.py
+├── scripts/                              start.sh, setup.sh, plot_log.py, make_ground_texture.py,
+│                                         make_terrain.py + gz_magnetic_field.py (real-terrain worlds),
+│                                         make_plane.py (plane size)
+├── foxglove/                             Foxglove layout: everything live (cameras, attitude, biases, sensors)
 ├── gz_plugins/FollowOrbit/               Gazebo GUI camera: follows the Cessna,
 │                                         left drag = rotate around it, scroll = zoom (C++)
 └── ros2_ws/src/stereo_attitude/          our ROS 2 package (Python)
@@ -41,7 +47,7 @@ Data flow (Figure 5.2):
 ```
 Gazebo IMU ──/imu/raw──> imu_drift ──/imu/gyro──────────> attitude_ekf ──> /ekf/attitude (roll, pitch, yaw)
                           (switch)                          ^  ^  ^         /ekf/attitude_std, /ekf/bias,
-Gazebo cameras ──/stereo/*──> stereo_vision ──/vision/attitude┘  |  |         /ekf/mag_bias, /gyro_only/attitude
+Gazebo cameras ──/stereo/*──> stereo_vision ──/vision/attitude┘  |  |         /ekf/mag_bias, /gyro_only/attitude, /baro/height
 Gazebo magnetometer ──/mag/raw──> mag_iron ──/mag/field─────────┘  |
 PX4 motor command ──/motor/speed──┘ (switch)                        |
 Gazebo barometer ──/baro/pressure───────────────────────────────────┘
@@ -83,8 +89,16 @@ cd ~/Documents/GitHub/Robotteknologi-7.-semester/Simulation
 xhost +local:docker
 export X11_SOCKET_DIR=/mnt/wslg/.X11-unix   # WSL only: else no Gazebo window
 docker compose build      # only after Dockerfile changes
+# WSL (Windows): GPU rendering via D3D12
+docker compose -f docker-compose.yml -f docker-compose.wsl.yml run --rm --name px4_dev px4
+# native Linux: GPU via /dev/dri
 docker compose -f docker-compose.yml -f docker-compose.gpu.yml run --rm --name px4_dev px4
 ```
+Without the right GPU file Gazebo renders on the CPU (llvmpipe): high CPU,
+~0 % GPU and a slow sim, especially in the `teuge` world. With
+`docker-compose.wsl.yml` on an RTX 2060 the Gazebo server needs ~65 % CPU
+instead of ~580 % for the two 15 Hz cameras over the Teuge terrain. Check in
+the container: `grep GL_RENDERER /root/.gz/rendering/ogre2.log`.
 
 ### T2: estimation stack
 ```bash
@@ -126,6 +140,97 @@ ros2 run rqt_image_view rqt_image_view /vision/debug_image     # matches coloure
 ros2 run rqt_image_view rqt_image_view /stereo/left/image_raw
 ros2 run rqt_plot rqt_plot /ground_truth/attitude/vector/x /ekf/attitude/vector/x /gyro_only/attitude/vector/x
 ```
+Or everything at once in Foxglove, with buttons for the drift and iron
+switches: see `foxglove/README.md`.
+```bash
+ros2 launch foxglove_bridge foxglove_bridge_launch.xml use_sim_time:=true   # then ws://localhost:8765
+```
+
+## Real terrain: Teuge airfield (NL)
+The `teuge` world is a real place: the Cessna takes off from runway 08 of
+Teuge airfield and flies over real fields, ditches, tree lines, farms,
+hangars and a village, with their real heights.
+
+- Heights: the AHN surface model (aerial lidar, 0.5 m, incl. trees and
+  buildings) becomes a 1 m mesh of 1.2 km x 1.2 km, in 36 tiles of 200 m.
+- Texture: the 2025 aerial photo (PDOK, 12.5 cm/px; the camera sees ~9 cm/px
+  at 30 m). A coarse 4 km photo lies underneath, so past the edge the cameras
+  still see the real landscape (blurrier).
+- Origin = take-off point on the runway centre line, z = 0 the ground there.
+  The plane spawns there, nose along the runway (`worlds/teuge.env`, read by
+  `start.sh`).
+- The Earth field differs from Zurich: `config/world_teuge.yaml` sets
+  `mag_field_ned_uT` to (19.0, 0.6, 45.3) uT. `estimation.launch.py` loads it
+  on top of `params.yaml` when `PX4_GZ_WORLD=teuge`. The value comes from
+  `scripts/gz_magnetic_field.py`, a copy of Gazebo's own field table (gives
+  exactly the measured 21.614, 0.968, 42.930 uT at Zurich).
+
+Run: as above, with the world set in T1 (T2/T3 get it from the container):
+```bash
+PX4_GZ_WORLD=teuge docker compose -f docker-compose.yml -f docker-compose.wsl.yml run --rm --name px4_dev px4
+```
+The map data (~90 MB) is not in git. The first start downloads it (~1 min,
+`setup.sh` runs `make_terrain.py`). Regenerate by hand, e.g. with a finer mesh:
+`python3 /workspace/Simulation/scripts/make_terrain.py --site teuge --grid 0.5`.
+
+Limits:
+- Collision is still the flat box at z = 0: the plane does not hit trees or
+  buildings (up to 25 m here). Fly at 30 m or more.
+- The DSM is 2.5-D (one height per point): roofs and treetops are right,
+  walls and the space under trees are missing. Seen from above that does
+  not matter. Tall buildings lean a little in the photo (not a true ortho).
+- The photo is from early spring: the trees have few leaves.
+- The plane fit assumes flat ground; trees and buildings are now real 3-D
+  outliers for it, and the barometric height is not the height above the
+  trees.
+- Other places: add an entry to `SITES` in `make_terrain.py` (a point on a
+  runway centre line + its true heading). The data services cover only the
+  Netherlands. Another country needs its own height/photo service in
+  `download_dsm`/`download_photo`.
+
+## Plane size: PLANE_SPAN
+A bigger plane can carry the cameras further apart. Disparity is f B / Z,
+so a k times longer baseline gives the same disparity (and the same
+plane-fit accuracy) at k times the height. Set the wing span [m] in T1
+(T2/T3 get it from the container):
+```bash
+PLANE_SPAN=4 PX4_GZ_WORLD=teuge docker compose -f docker-compose.yml -f docker-compose.wsl.yml run --rm --name px4_dev px4
+# baseline other than 0.7 x span (at most the span):
+PLANE_SPAN=4 PLANE_BASELINE=3.5 ...
+```
+At every start `setup.sh` runs `scripts/make_plane.py`, which scales the
+1 m RC Cessna by s = span / 1 m (Froude scaling):
+
+| | scales with | s = 1 | s = 4 |
+|---|---|---|---|
+| lengths, positions, wing area | s, s^2 | 1 m span | 4 m span |
+| mass, inertia | s^3, s^5 | 1.5 kg | 96 kg |
+| speeds (trim airspeed) | sqrt(s) | 15 m/s | 30 m/s |
+| time constants, 1 / angular rates | sqrt(s) | | x 2 |
+| thrust (motor constant) | s^3 | | |
+
+Gravity is the same and the gz lift/drag coefficients do not depend on the
+Reynolds number, so the scaled plane flies exactly like the small one in
+slow motion: the same bank and pitch angles and the same trim throttle
+(s = 11 is about a real Cessna 172: 2 t, 50 m/s). The PX4 tuning is scaled
+the same way: airspeeds, climb/sink rates, radii, time constants, rate
+limits, rate-controller P and FF (x sqrt(s)) and TECS integrators
+(/ sqrt(s)), set as `PX4_PARAM_*` at every boot
+(`models/rc_cessna_stereo_scaled/plane.env`).
+
+It also sets, for the estimator (`config/plane.yaml`): `baseline` and
+`vision_ref_altitude` (30 m x baseline / 0.7 m). `fly` scales its defaults
+with PLANE_SPAN: altitude 30 s, circle radius 80 s, line legs 800 s m.
+
+- The camera (640 x 480, 90 deg) is unchanged: at 4 x the height it sees
+  4 x more ground, at 4 x coarser resolution.
+- Zoom the Gazebo view out with the scroll wheel (it starts at 4 m).
+- The `line` legs (800 s m) leave the detailed Teuge terrain (1.2 km) for
+  s > 1. For a big plane make a bigger, coarser terrain, e.g. for s = 4:
+  `make_terrain.py --site teuge --size 3200 --grid 2 --gsd 0.25` (256
+  tiles, a few minutes of downloading).
+- Take-off: the ground roll grows with s too (Teuge: 1.1 km of runway
+  ahead of the spawn point).
 
 ## Vision bench (Monte Carlo R, Section 5.4.7)
 Tests only the stereo part: a static rig is teleported to random positions

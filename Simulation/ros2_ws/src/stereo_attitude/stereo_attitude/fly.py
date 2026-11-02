@@ -11,6 +11,7 @@ only goes into our estimator.
 """
 import argparse
 import math
+import os
 import time
 
 from pymavlink import mavutil
@@ -97,13 +98,21 @@ def take_off(mav, altitude):
         time.sleep(2)
 
     while True:
-        pos = mav.recv_match(type='GLOBAL_POSITION_INT', blocking=True, timeout=2)
-        if pos is not None:
-            alt = pos.relative_alt * 1e-3
-            print(f'\r  altitude {alt:5.1f} m', end='')
-            if alt > 0.9 * altitude:
-                print()
-                return
+        msg = mav.recv_match(type=['GLOBAL_POSITION_INT', 'STATUSTEXT'], blocking=True, timeout=2)
+        if msg is None:
+            continue
+        if msg.get_type() == 'STATUSTEXT':
+            # PX4 warnings, e.g. a failsafe that aborts the climb
+            if msg.severity <= M.MAV_SEVERITY_WARNING:
+                print(f'\n  PX4: {msg.text}')
+                if 'Return' in msg.text or 'failsafe' in msg.text.lower():
+                    raise RuntimeError('PX4 left the take-off (failsafe), see the PX4 terminal')
+            continue
+        alt = msg.relative_alt * 1e-3
+        print(f'\r  altitude {alt:5.1f} m', end='')
+        if alt > 0.9 * altitude:
+            print()
+            return
 
 
 def fly_circle(mav, home, altitude, radius):
@@ -159,10 +168,13 @@ def fly_line(mav, home, altitude, length):
 def main():
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
+    # Defaults grow with the plane (PLANE_SPAN, scripts/make_plane.py): the
+    # same bank angle and the same disparity as the 1 m plane at 30 m
+    s = float(os.environ.get('PLANE_SPAN') or 1.0)
     parser.add_argument('--pattern', choices=['circle', 'line'], default='circle')
-    parser.add_argument('--altitude', type=float, default=30.0, help='above home [m]')
-    parser.add_argument('--radius', type=float, default=80.0, help='circle radius [m]')
-    parser.add_argument('--length', type=float, default=800.0, help='line leg length [m]')
+    parser.add_argument('--altitude', type=float, default=30.0 * s, help='above home [m]')
+    parser.add_argument('--radius', type=float, default=80.0 * s, help='circle radius [m]')
+    parser.add_argument('--length', type=float, default=800.0 * s, help='line leg length [m]')
     parser.add_argument('--url', default='udpin:0.0.0.0:14540', help='PX4 onboard MAVLink port')
     args = parser.parse_args()
 

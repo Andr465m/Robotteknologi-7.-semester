@@ -19,6 +19,9 @@ services:
       - GZ_SIM_RESOURCE_PATH=/workspace/Simulation/models:/workspace/Simulation/worlds
       - HEADLESS=${HEADLESS:-}
       - PX4_GZ_WORLD=${PX4_GZ_WORLD:-stereo_field}
+      # Plane size: wing span [m] and camera baseline [m] (scripts/make_plane.py)
+      - PLANE_SPAN=${PLANE_SPAN:-1}
+      - PLANE_BASELINE=${PLANE_BASELINE:-}
       - STEREO_LOG_DIR=/workspace/Simulation/logs
       # Our FollowOrbit GUI plugin controls the camera instead of PX4's follow
       - GZ_GUI_PLUGIN_PATH=/workspace/Simulation/gz_plugins/build

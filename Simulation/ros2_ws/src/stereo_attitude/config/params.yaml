@@ -21,7 +21,8 @@ stereo_vision:
     detector: orb                 # orb (fast, default) or sift (slower, a bit more precise)
     n_features: 1500
     min_features: 30              # N_min: fewer matches -> frame skipped, EKF runs on gyro only
-    baseline: 0.70                # [m], camera y = +-0.35 in model.sdf (only used for the height)
+    baseline: 0.70                # [m], camera y = +-0.35 in model.sdf (only used for the height);
+                                  # overridden by config/plane.yaml (scripts/make_plane.py)
 
 attitude_ekf:
   ros__parameters:
