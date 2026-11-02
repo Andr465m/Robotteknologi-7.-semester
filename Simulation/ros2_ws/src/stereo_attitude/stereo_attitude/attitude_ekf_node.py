@@ -16,6 +16,7 @@ same gyro without any correction ("gyro only").
     pub  /ekf/nis             std_msgs/Float64              NIS of every vision update
     pub  /ekf/mag_nis         std_msgs/Float64              NIS of every magnetometer update
     pub  /gyro_only/attitude  geometry_msgs/Vector3Stamped
+    pub  /baro/height         std_msgs/Float64              barometric height above start [m]
 """
 import numpy as np
 import rclpy
@@ -88,6 +89,7 @@ class AttitudeEkfNode(Node):
         self.pub_nis = self.create_publisher(Float64, 'ekf/nis', 10)
         self.pub_mag_nis = self.create_publisher(Float64, 'ekf/mag_nis', 10)
         self.pub_gyro_only = self.create_publisher(Vector3Stamped, 'gyro_only/attitude', 10)
+        self.pub_baro_height = self.create_publisher(Float64, 'baro/height', 10)
         self.get_logger().info('waiting for the first vision and magnetometer samples to initialise')
 
     def on_gyro(self, msg):
@@ -114,6 +116,7 @@ class AttitudeEkfNode(Node):
         if self.p0 is None:
             self.p0 = msg.fluid_pressure
         self.altitude = pressure_altitude(msg.fluid_pressure, self.p0)
+        self.pub_baro_height.publish(Float64(data=self.altitude))
 
     def vision_noise(self):
         """Vision covariance at the barometric altitude: above the reference altitude

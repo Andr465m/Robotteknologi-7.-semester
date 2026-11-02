@@ -1,0 +1,17 @@
+# WSL 2 (Windows): render Gazebo on the GPU with Mesa's D3D12 driver instead of
+# on the CPU (llvmpipe). WSL exposes the GPU as /dev/dxg plus the libraries in
+# /usr/lib/wsl, not as /dev/dri. Use instead of docker-compose.gpu.yml:
+#   docker compose -f docker-compose.yml -f docker-compose.wsl.yml run --rm --name px4_dev px4
+# Check: `grep GL_RENDERER /root/.gz/rendering/ogre2.log` in the container
+# should say D3D12 (<your GPU>), not llvmpipe.
+services:
+  px4:
+    devices:
+      - /dev/dxg:/dev/dxg
+    volumes:
+      - /usr/lib/wsl:/usr/lib/wsl:ro
+    environment:
+      - LD_LIBRARY_PATH=/usr/lib/wsl/lib
+      - GALLIUM_DRIVER=d3d12
+      # Picks the NVIDIA GPU if there are several (e.g. a laptop with Intel graphics too)
+      - MESA_D3D12_DEFAULT_ADAPTER_NAME=NVIDIA

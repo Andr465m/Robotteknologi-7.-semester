@@ -105,4 +105,9 @@ RUN git config --global --add safe.directory '*'
 RUN echo "source /opt/ros/jazzy/setup.bash && source /opt/ros_ws/install/setup.bash" >> /root/.bashrc
 RUN echo "[ -f /workspace/Simulation/ros2_ws/install/setup.bash ] && source /workspace/Simulation/ros2_ws/install/setup.bash" >> /root/.bashrc
 
+# Foxglove live view (layout in Simulation/foxglove/). Last, so adding it
+# only rebuilds this layer.
+RUN apt-get update && apt-get install -y ros-jazzy-foxglove-bridge \
+    && rm -rf /var/lib/apt/lists/*
+
 WORKDIR /workspace

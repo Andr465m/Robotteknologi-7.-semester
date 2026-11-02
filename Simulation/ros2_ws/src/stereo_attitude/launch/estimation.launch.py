@@ -14,8 +14,15 @@ from launch_ros.actions import Node
 
 
 def generate_launch_description():
-    params = os.path.join(get_package_share_directory('stereo_attitude'), 'config', 'params.yaml')
-    common = [params, {'use_sim_time': True}]
+    config = os.path.join(get_package_share_directory('stereo_attitude'), 'config')
+    params = [os.path.join(config, 'params.yaml')]
+    # Generated overrides: the plane (baseline, scripts/make_plane.py) and the
+    # site of a generated world (Earth field, scripts/make_terrain.py)
+    world = 'world_%s.yaml' % os.environ.get('PX4_GZ_WORLD', 'stereo_field')
+    for name in ('plane.yaml', world):
+        if os.path.exists(os.path.join(config, name)):
+            params.append(os.path.join(config, name))
+    common = params + [{'use_sim_time': True}]
     log_dir = os.environ.get('STEREO_LOG_DIR', '~/stereo_attitude_logs')
 
     def node(executable, extra=()):
