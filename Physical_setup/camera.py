@@ -102,8 +102,9 @@ class StereoCamera:
                     ctrl["SyncFrames"] = cfg.sync_frames
             conf = cam.create_video_configuration(
                 main={"size": cfg.size, "format": "RGB888"},
+                sensor={"output_size": cfg.sensor_size, "bit_depth": 10},
                 controls=ctrl,
-                transform=Transform(hflip=cfg.hflip, vflip=cfg.vflip),
+                transform=Transform(hflip=cfg.rotate180[idx], vflip=cfg.rotate180[idx]),
                 buffer_count=6,
             )
             cam.configure(conf)
@@ -133,6 +134,22 @@ class StereoCamera:
         else:
             print("[camera] WARNING: sync not confirmed within timeout - "
                   "pairs will still be matched by timestamp")
+        self._settle()
+
+    def _settle(self, n_good: int = 5, max_pairs: int = 50) -> None:
+        """Discard pairs until n_good consecutive pairs are within max_pair_offset_us.
+        The client camera can need a few frames after 'SyncReady' to line up, and the
+        buffers may still hold older, unsynchronised frames."""
+        good = 0
+        for k in range(max_pairs):
+            img0, md0 = self._grab(0)
+            img1, md1 = self._grab(1)
+            dt_us = abs(md0["SensorTimestamp"] - md1["SensorTimestamp"]) / 1000
+            good = good + 1 if dt_us <= self.cfg.max_pair_offset_us else 0
+            if good >= n_good:
+                return
+        print(f"[camera] WARNING: pairs still more than {self.cfg.max_pair_offset_us:.0f} us "
+              f"apart after {max_pairs} pairs")
 
     def _grab(self, i: int):
         req = self.cams[i].capture_request()
@@ -141,6 +158,9 @@ class StereoCamera:
             md = req.get_metadata()
         finally:
             req.release()
+        k = self.cfg.rotate90_cw % 4
+        if k:   # software rotation (the Pi can only flip 180 deg in hardware)
+            img = np.ascontiguousarray(np.rot90(img, k=-k))
         return img, md
 
     def capture_pair(self) -> FramePair:

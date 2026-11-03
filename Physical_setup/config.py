@@ -60,6 +60,7 @@ class CameraConfig:
     server_index: int = 0               # camera that acts as sync server
     client_index: int = 1
     size: tuple[int, int] = (1536, 864)  # 2x2 binned mode, fast and full FoV
+    sensor_size: tuple[int, int] = (2304, 1296)   # full sensor (2x2 binned); 1536x864 alone is a crop
     framerate: float = 10.0
     exposure_us: int = 3000             # short = less motion blur; add light if dark
     analogue_gain: float = 4.0
@@ -70,17 +71,21 @@ class CameraConfig:
                                         # (libcamera default 100 = 10 s at 10 fps)
     sync_timeout_s: float = 5.0         # extra margin on top of sync_frames / framerate
     max_pair_offset_us: float = 1000.0  # pairs further apart than this are flagged
-    hflip: bool = False
-    vflip: bool = False
+    # Rotate a camera's image 180 deg, per camera index (camera 0, camera 1). Done by the
+    # sensor's readout flips, so the rolling-shutter direction is flipped too. Use it when
+    # a camera is mounted upside down relative to the other. Re-calibrate after changing.
+    rotate180: tuple[bool, bool] = (False, False)   # flip camera 1 so it matches camera 0
+    rotate90_cw: int = 0                            # then turn both images 90 deg clockwise
 
 
 @dataclass
 class RecordConfig:
     data_dir: Path = ROOT / "data"
-    image_format: str = "png"           # "png" (lossless) or "jpg" (smaller)
+    image_format: str = "png"           # "png" (lossless) or "jpg" (smaller, lossy)
+    save_gray: bool = True              # vision only uses gray: ~2x faster to save, 1/3 smaller
     jpeg_quality: int = 95
-    writer_threads: int = 2
-    queue_size: int = 60                # frames buffered before dropping
+    writer_threads: int = 3             # 2 colour-PNG threads could not keep up at 10 Hz on the Pi
+    queue_size: int = 100               # pairs buffered before dropping (~10 s at 10 Hz)
 
 
 @dataclass

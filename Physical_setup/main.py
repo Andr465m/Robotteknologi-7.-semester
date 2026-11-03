@@ -42,9 +42,11 @@ from timebase import now_ns
 # --------------------------------------------------------------------------
 class FrameWriter:
     """Writes images in background threads so capture never waits for the disk."""
-    def __init__(self, folder: Path, fmt: str, n_threads: int, maxsize: int, jpeg_q: int):
+    def __init__(self, folder: Path, fmt: str, n_threads: int, maxsize: int, jpeg_q: int,
+                 gray: bool = True):
         self.folder = folder
         self.fmt = fmt
+        self.gray = gray
         self.params = [cv2.IMWRITE_JPEG_QUALITY, jpeg_q] if fmt == "jpg" else \
                       [cv2.IMWRITE_PNG_COMPRESSION, 1]
         self.q: queue.Queue = queue.Queue(maxsize=maxsize)
@@ -70,8 +72,10 @@ class FrameWriter:
             if pair is None:
                 break
             n0, n1 = self.names(pair.index)
-            cv2.imwrite(str(self.folder.parent / n0), pair.img0, self.params)
-            cv2.imwrite(str(self.folder.parent / n1), pair.img1, self.params)
+            for name, img in ((n0, pair.img0), (n1, pair.img1)):
+                if self.gray and img.ndim == 3:
+                    img = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)   # vision only uses gray
+                cv2.imwrite(str(self.folder.parent / name), img, self.params)
             self.q.task_done()
 
     def close(self) -> None:
@@ -111,7 +115,11 @@ def record(args) -> Path:
 
     writer = FrameWriter(run_dir / "frames", cfg.record.image_format,
                          cfg.record.writer_threads, cfg.record.queue_size,
-                         cfg.record.jpeg_quality)
+                         cfg.record.jpeg_quality, cfg.record.save_gray)
+    if args.live and not Path(cfg.vision.calibration_file).exists():
+        print(f"[live] No calibration at {cfg.vision.calibration_file} - live roll/pitch "
+              "disabled. Run: python calibrate.py capture && python calibrate.py compute")
+        args.live = False
     live_pool = ProcessPoolExecutor(1) if args.live else None
     live_future = None
 
