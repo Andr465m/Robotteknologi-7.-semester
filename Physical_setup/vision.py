@@ -1,7 +1,7 @@
 r"""
 Vision-aided roll and pitch from the DISPARITY PLANE.
 
-Implements:
+Implements the report section "Attitude from the disparity plane" exactly:
 
     stereo detection & matching  ->  N features (u_i, v_i, d_i)
     disparity plane              ->  d = a v + b u + c           (eq:dispplane)
@@ -22,7 +22,7 @@ plus what the filter needs around it:
 Pure functions - numpy + OpenCV only, no Pi hardware - so it runs on any PC.
 
 ---------------------------------------------------------------------------
-CONVENTIONS
+CONVENTIONS (report section "Reference frames")
 ---------------------------------------------------------------------------
 Body frame FRD. Optical axis along body z (down). Baseline along body y,
 left camera at y = -B/2, right camera at y = +B/2.
@@ -95,6 +95,12 @@ class StereoCalibration:
                  T=self.T, size=np.array(self.size), R_mount=self.R_mount, **extra)
 
     def prepare(self) -> None:
+        rel_deg = float(np.degrees(np.linalg.norm(cv2.Rodrigues(self.R)[0])))
+        if rel_deg > 20.0:
+            raise ValueError(
+                f"The calibration says the cameras are rotated {rel_deg:.0f} deg relative to each "
+                "other. Both must have the same orientation. If one is upside down, set "
+                "config.camera.rotate180 for it and re-calibrate (calibrate.py capture --fresh).")
         self.R0, self.R1, self.P0, self.P1, _, _, _ = cv2.stereoRectify(
             self.K0, self.D0, self.K1, self.D1, self.size, self.R, self.T,
             flags=cv2.CALIB_ZERO_DISPARITY, alpha=0)
