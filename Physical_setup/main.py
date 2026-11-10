@@ -25,6 +25,7 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import multiprocessing as mp
 import queue
 import threading
 import time
@@ -51,6 +52,7 @@ class FrameWriter:
                       [cv2.IMWRITE_PNG_COMPRESSION, 1]
         self.q: queue.Queue = queue.Queue(maxsize=maxsize)
         self.dropped = 0
+        self.errors = 0
         self.threads = [threading.Thread(target=self._run, daemon=True) for _ in range(n_threads)]
         for t in self.threads:
             t.start()
@@ -71,19 +73,34 @@ class FrameWriter:
             pair = self.q.get()
             if pair is None:
                 break
-            n0, n1 = self.names(pair.index)
-            for name, img in ((n0, pair.img0), (n1, pair.img1)):
-                if self.gray and img.ndim == 3:
-                    img = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)   # vision only uses gray
-                cv2.imwrite(str(self.folder.parent / name), img, self.params)
-            self.q.task_done()
+            try:
+                n0, n1 = self.names(pair.index)
+                for name, img in ((n0, pair.img0), (n1, pair.img1)):
+                    if self.gray and img.ndim == 3:
+                        img = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)   # vision only uses gray
+                    if not cv2.imwrite(str(self.folder.parent / name), img, self.params):
+                        self.errors += 1
+            except Exception as e:                    # never let one frame stop the writer
+                self.errors += 1
+                print(f"\n[writer] frame {getattr(pair, 'index', '?')} not saved: {e}")
+            finally:
+                self.q.task_done()
 
-    def close(self) -> None:
-        self.q.join()
+    def close(self, timeout_s: float = 60.0) -> None:
+        """Wait until all queued frames are on disk (at most timeout_s), then stop."""
+        t_end = time.monotonic() + timeout_s
+        while self.q.unfinished_tasks and time.monotonic() < t_end:
+            time.sleep(0.1)
+        if self.q.unfinished_tasks:
+            print(f"\n[writer] WARNING: {self.q.unfinished_tasks} frames still unsaved after "
+                  f"{timeout_s:.0f} s")
         for _ in self.threads:
-            self.q.put(None)
+            try:
+                self.q.put_nowait(None)
+            except queue.Full:
+                pass
         for t in self.threads:
-            t.join()
+            t.join(timeout=2)
 
 
 _LIVE: dict = {}
@@ -120,12 +137,19 @@ def record(args) -> Path:
         print(f"[live] No calibration at {cfg.vision.calibration_file} - live roll/pitch "
               "disabled. Run: python calibrate.py capture && python calibrate.py compute")
         args.live = False
-    live_pool = ProcessPoolExecutor(1) if args.live else None
+    # "spawn" starts a fresh Python for the live vision. The default ("fork") copies the
+    # running program including libcamera's threads, which can hang the child or shutdown.
+    live_pool = ProcessPoolExecutor(1, mp_context=mp.get_context("spawn")) if args.live else None
     live_future = None
 
     motor = None if args.no_motor else Stepper(log_path=run_dir / "stepper.csv",
                                                 dry_run=args.dry_run)
     cam = StereoCamera()
+    # frames.csv is written while recording, so nothing is lost if the program is stopped
+    fcsv = open(run_dir / "frames.csv", "w", newline="")
+    wcsv = csv.writer(fcsv)
+    wcsv.writerow(["index", "t0_ns", "t1_ns", "t_ns", "dt_us", "synced", "exposure_us",
+                   "gain", "file0", "file1", "stepper_deg_live"])
     rows, offsets = [], []
     t_start = time.monotonic()
     try:
@@ -142,10 +166,14 @@ def record(args) -> Path:
             ok = writer.put(pair)
             f0, f1 = writer.names(pair.index)
             md = pair.meta0
-            rows.append([pair.index, pair.t0_ns, pair.t1_ns, pair.t_ns, f"{pair.dt_us:.1f}",
-                         pair.synced, md.get("ExposureTime", ""), md.get("AnalogueGain", ""),
-                         f0 if ok else "", f1 if ok else "",
-                         f"{motor.angle_deg:.3f}" if motor else ""])
+            row = [pair.index, pair.t0_ns, pair.t1_ns, pair.t_ns, f"{pair.dt_us:.1f}",
+                   pair.synced, md.get("ExposureTime", ""), md.get("AnalogueGain", ""),
+                   f0 if ok else "", f1 if ok else "",
+                   f"{motor.angle_deg:.3f}" if motor else ""]
+            wcsv.writerow(row)
+            if pair.index % 10 == 0:
+                fcsv.flush()
+            rows.append(row)
             offsets.append(pair.dt_us)
 
             if live_pool and (live_future is None or live_future.done()):
@@ -174,20 +202,29 @@ def record(args) -> Path:
     except KeyboardInterrupt:
         print("\nStopped by user")
     finally:
+        print("\nStopping: live vision", end="", flush=True)
+        if live_pool:
+            procs = list((getattr(live_pool, "_processes", None) or {}).values())
+            live_pool.shutdown(wait=False, cancel_futures=True)
+            for p in procs:                       # don't wait for a busy/stuck worker
+                try:
+                    p.terminate()
+                    p.join(timeout=2)
+                except Exception:
+                    pass
+        print(", cameras", end="", flush=True)
         cam.close()
         if motor:
+            print(", motor", end="", flush=True)
             motor.stop()
             motor.move_to(0.0, wait=True)
             motor.close()
+        print(f", saving {writer.q.unfinished_tasks} queued frames", end="", flush=True)
         writer.close()
-        if live_pool:
-            live_pool.shutdown(cancel_futures=True)
-
-    with open(run_dir / "frames.csv", "w", newline="") as f:
-        w = csv.writer(f)
-        w.writerow(["index", "t0_ns", "t1_ns", "t_ns", "dt_us", "synced", "exposure_us",
-                    "gain", "file0", "file1", "stepper_deg_live"])
-        w.writerows(rows)
+        fcsv.close()
+        print(" - done")
+        if writer.errors:
+            print(f"WARNING: {writer.errors} images could not be saved (disk full?)")
 
     n = len(rows)
     if n > 1:
