@@ -64,7 +64,7 @@ class CameraConfig:
     framerate: float = 10.0
     exposure_us: int = 3000             # short = less motion blur; add light if dark
     analogue_gain: float = 4.0
-    lens_position: float = 2.0          # dioptres = 1 / distance_m (2.0 -> 0.5 m)
+    lens_position: float = 1.3          # dioptres = 1 / distance_m (1.3 -> 0.76 m)
     awb_gains: tuple[float, float] | None = (1.8, 1.6)  # None = auto white balance
     use_sync: bool = True
     sync_frames: int = 20               # frames the server waits before "sync ready"
@@ -96,10 +96,19 @@ class VisionConfig:
     max_corners: int = 600              # corners detected in the rectified left image
     corner_quality: float = 0.01
     min_corner_distance_px: int = 15    # spreads features over the image
+    matcher: str = "ncc"                # "ncc": 1-D search along the row + sub-pixel refine
+                                           # "lk": free 2-D Lucas-Kanade (older, fails on real floors)
+    ncc_half_window: int = 7            # patch = 15 x 15 px
+    ncc_search_px: int = 40             # +- search around the prior (previous frame / ORB plane)
+    ncc_search_global_px: int = 120     # +- search when the prior is one global shift
+    ncc_min_score: float = 0.6          # minimum normalised correlation
+    ncc_uniqueness: float = 0.03        # best match must beat any other place by this much
+    ncc_min_contrast: float = 4.0       # skip flat patches (grey-level std)
     lk_window_px: int = 21              # Lucas-Kanade window
-    lk_levels: int = 4                  # pyramid levels
-    fb_max_px: float = 0.3              # forward-backward consistency check
-    epipolar_tol_px: float = 1.0        # |y_left - y_right| after rectification
+    lk_levels: int = 4                  # pyramid levels ("lk" matcher)
+    lk_refine_levels: int = 1           # pyramid levels for the sub-pixel refinement ("ncc")
+    fb_max_px: float = 0.5              # forward-backward consistency check
+    epipolar_tol_px: float = 1.5        # |y_left - y_right| after rectification
     min_disparity_px: float = 0.2
     max_disparity_px: float = 1000.0
     orb_features: int = 2000            # coarse matching when there is no prior

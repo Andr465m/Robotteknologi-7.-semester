@@ -177,14 +177,127 @@ def _to_uv(x, y, calib: StereoCalibration):
     return x - calib.cx, calib.cy - y
 
 
+def global_disparity(left, right, cfg: VisionConfig = CONFIG.vision) -> float | None:
+    """One disparity for the whole image pair by phase correlation of downscaled images.
+    Needs no feature matches, so it also works where ORB matching fails."""
+    s = 0.25
+    a = cv2.resize(left, None, fx=s, fy=s, interpolation=cv2.INTER_AREA).astype(np.float32)
+    b = cv2.resize(right, None, fx=s, fy=s, interpolation=cv2.INTER_AREA).astype(np.float32)
+    win = cv2.createHanningWindow((a.shape[1], a.shape[0]), cv2.CV_32F)
+    (dx, dy), response = cv2.phaseCorrelate(a, b, win)
+    d = -dx / s                         # right image content is shifted left by d
+    if response < 0.02 or not (cfg.min_disparity_px < d < cfg.max_disparity_px):
+        return None
+    return float(d)
+
+
+def disparity_prior(left, right, calib: StereoCalibration, cfg: VisionConfig = CONFIG.vision):
+    """Rough disparity plane [a, b, c] and how far to search around it (px).
+    1) plane through ORB matches on the same row, 2) one global shift (phase correlation)."""
+    coarse = _coarse_matches(left, right, cfg)
+    if coarse is not None and len(coarse[1]) >= 8:
+        cu, cv_ = _to_uv(coarse[0][:, 0], coarse[0][:, 1], calib)
+        fit = ransac_plane(cu, cv_, coarse[1], thresh_px=2.0, iters=200)
+        if fit is not None and int(fit[1].sum()) >= 8:
+            return fit[0], cfg.ncc_search_px
+    d = global_disparity(left, right, cfg)
+    if d is not None:
+        return np.array([0.0, 0.0, d]), cfg.ncc_search_global_px
+    return None, 0
+
+
+def _parabola_peak(m1, m0, p1) -> float:
+    """Sub-pixel offset of a peak from three samples (left, centre, right)."""
+    den = m1 - 2 * m0 + p1
+    return 0.0 if abs(den) < 1e-9 else float(np.clip(0.5 * (m1 - p1) / den, -0.5, 0.5))
+
+
 def match_stereo(left, right, calib: StereoCalibration, cfg: VisionConfig = CONFIG.vision,
                  prior: np.ndarray | None = None) -> StereoFeatures:
-    """Corners in the rectified left image, located in the right image with
-    sub-pixel Lucas-Kanade, initialised from a disparity-plane guess.
+    """Corners in the rectified left image, located in the right image.
 
-    prior: [a, b, c] from the previous frame (fast, robust at 10 Hz). Without a
-    prior a coarse plane is fitted to ORB matches first.
+    Default ("ncc"): each corner's patch is searched ALONG ITS ROW in the right image
+    (normalised cross-correlation, +-2 rows of slack) around the disparity predicted by a
+    prior plane, then refined to sub-pixel with a short Lucas-Kanade step. After
+    rectification a match can only lie on the same row, so this 1-D search does not
+    wander off to similar-looking texture like a free 2-D search can.
+
+    prior: [a, b, c] from the previous frame (fast, robust at 10 Hz). Without it, a prior
+    is estimated from ORB matches or, failing that, a global phase correlation.
     """
+    if cfg.matcher == "lk":
+        return _match_stereo_lk(left, right, calib, cfg, prior)
+    empty = StereoFeatures(*(np.empty(0),) * 5)
+    pts = cv2.goodFeaturesToTrack(left, cfg.max_corners, cfg.corner_quality,
+                                  cfg.min_corner_distance_px, blockSize=7)
+    if pts is None or len(pts) < 3:
+        return empty
+    pts = np.round(pts.reshape(-1, 2)).astype(int)
+    if prior is not None:
+        search = cfg.ncc_search_px
+    else:
+        prior, search = disparity_prior(left, right, calib, cfg)
+        if prior is None:
+            return empty
+
+    H, W = left.shape
+    r = cfg.ncc_half_window
+    sy = int(np.ceil(cfg.epipolar_tol_px)) + 1           # rows of slack around the row
+    xl, xr_list, yr_list, keep = [], [], [], []
+    for i, (x, y) in enumerate(pts):
+        u, v = x - calib.cx, calib.cy - y
+        dg = prior[0] * v + prior[1] * u + prior[2]
+        xc = int(round(x - dg))
+        x0, x1 = xc - search - r, xc + search + r + 1
+        y0, y1 = y - r - sy, y + r + sy + 1
+        if x - r < 0 or x + r + 1 > W or x0 < 0 or x1 > W or y0 < 0 or y1 > H:
+            continue
+        T = left[y - r:y + r + 1, x - r:x + r + 1]
+        if T.std() < cfg.ncc_min_contrast:
+            continue
+        R = cv2.matchTemplate(right[y0:y1, x0:x1], T, cv2.TM_CCOEFF_NORMED)
+        ry, rx = np.unravel_index(int(np.argmax(R)), R.shape)
+        score = float(R[ry, rx])
+        if score < cfg.ncc_min_score or rx == 0 or rx == R.shape[1] - 1:
+            continue                                     # weak, or peak at the search edge
+        R2 = R.copy()
+        R2[:, max(0, rx - 3):rx + 4] = -1
+        if float(R2.max()) > score - cfg.ncc_uniqueness:  # another place looks just as good
+            continue
+        dx = _parabola_peak(R[ry, rx - 1], R[ry, rx], R[ry, rx + 1])
+        dy = _parabola_peak(R[ry - 1, rx], R[ry, rx], R[ry + 1, rx]) if 0 < ry < R.shape[0] - 1 else 0.0
+        xl.append((x, y))
+        xr_list.append(x0 + r + rx + dx)
+        yr_list.append(y0 + r + ry + dy)
+        keep.append(i)
+    if not keep:
+        return empty
+
+    pl = np.array(xl, np.float32)
+    pr = np.column_stack([xr_list, yr_list]).astype(np.float32)
+    # sub-pixel refinement starting AT the 1-D match (only fine pyramid levels)
+    lk = dict(winSize=(cfg.lk_window_px, cfg.lk_window_px), maxLevel=cfg.lk_refine_levels,
+              criteria=(cv2.TERM_CRITERIA_EPS | cv2.TERM_CRITERIA_COUNT, 40, 0.005))
+    p_r, st, _ = cv2.calcOpticalFlowPyrLK(left, right, pl.reshape(-1, 1, 2), pr.reshape(-1, 1, 2).copy(),
+                                          flags=cv2.OPTFLOW_USE_INITIAL_FLOW, **lk)
+    p_b, st_b, _ = cv2.calcOpticalFlowPyrLK(right, left, p_r, pl.reshape(-1, 1, 2).copy(),
+                                            flags=cv2.OPTFLOW_USE_INITIAL_FLOW, **lk)
+    p_r = p_r.reshape(-1, 2)
+    fb = np.linalg.norm(p_b.reshape(-1, 2) - pl, axis=1)
+    lk_ok = (st.ravel() == 1) & (st_b.ravel() == 1) & (fb < cfg.fb_max_px) & \
+        (np.linalg.norm(p_r - pr, axis=1) < 1.5)
+    final = np.where(lk_ok[:, None], p_r, pr)            # LK if it agrees, else the 1-D match
+    d = pl[:, 0] - final[:, 0]
+    ok = (np.abs(final[:, 1] - pl[:, 1]) < cfg.epipolar_tol_px) & \
+        (d > cfg.min_disparity_px) & (d < cfg.max_disparity_px)
+    u0, v0 = _to_uv(pl[:, 0], pl[:, 1], calib)
+    return StereoFeatures(u0[ok].astype(np.float64), v0[ok].astype(np.float64),
+                          d[ok].astype(np.float64), pl[ok, 0], pl[ok, 1])
+
+
+def _match_stereo_lk(left, right, calib: StereoCalibration, cfg: VisionConfig = CONFIG.vision,
+                     prior: np.ndarray | None = None) -> StereoFeatures:
+    """Previous method (config matcher = "lk"): free 2-D Lucas-Kanade from a prior plane."""
     empty = StereoFeatures(*(np.empty(0),) * 5)
     pts = cv2.goodFeaturesToTrack(left, cfg.max_corners, cfg.corner_quality,
                                   cfg.min_corner_distance_px, blockSize=7)
@@ -192,18 +305,11 @@ def match_stereo(left, right, calib: StereoCalibration, cfg: VisionConfig = CONF
         return empty
     pts = pts.reshape(-1, 2).astype(np.float32)
     u0, v0 = _to_uv(pts[:, 0], pts[:, 1], calib)
-
     if prior is None:
-        coarse = _coarse_matches(left, right, cfg)
-        if coarse is not None and len(coarse[1]) >= 8:
-            cu, cv_ = _to_uv(coarse[0][:, 0], coarse[0][:, 1], calib)
-            fit = ransac_plane(cu, cv_, coarse[1], thresh_px=2.0, iters=200)
-            prior = fit[0] if fit is not None else np.array([0, 0, np.median(coarse[1])])
-        else:
-            prior = np.zeros(3)        # small disparities (high altitude): LK finds them
-    d_guess = prior[0] * v0 + prior[1] * u0 + prior[2]
-    d_guess = np.clip(d_guess, 0, cfg.max_disparity_px)
-
+        prior, _ = disparity_prior(left, right, calib, cfg)
+        if prior is None:
+            prior = np.zeros(3)
+    d_guess = np.clip(prior[0] * v0 + prior[1] * u0 + prior[2], 0, cfg.max_disparity_px)
     init = pts.copy()
     init[:, 0] -= d_guess
     lk = dict(winSize=(cfg.lk_window_px, cfg.lk_window_px), maxLevel=cfg.lk_levels,
