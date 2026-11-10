@@ -101,7 +101,7 @@ class VisionConfig:
     fb_max_px: float = 0.3              # forward-backward consistency check
     epipolar_tol_px: float = 1.0        # |y_left - y_right| after rectification
     min_disparity_px: float = 0.2
-    max_disparity_px: float = 400.0
+    max_disparity_px: float = 1000.0
     orb_features: int = 2000            # coarse matching when there is no prior
 
     # --- Disparity-plane fit (vision.measure_from_features) ---
