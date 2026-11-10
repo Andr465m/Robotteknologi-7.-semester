@@ -20,7 +20,8 @@ import numpy as np
 
 from config import CONFIG
 from vision import (StereoCalibration, rectify_left_right, match_stereo,
-                    measure_from_features, _coarse_matches, ransac_plane, _to_uv)
+                    measure_from_features, _coarse_matches, ransac_plane, _to_uv,
+                    global_disparity, disparity_prior)
 
 
 def stats(name, g):
@@ -83,6 +84,44 @@ def check_board(calib, pattern, live: bool):
               "moved\n     (tighten the camera screws, then re-calibrate) or a camera setting changed.")
     else:
         print("  -> calibration still fits the cameras; the problem is in matching the ground images.")
+
+
+def lk_breakdown(left, right, pts, prior, calib, cfg):
+    """Repeat the Lucas-Kanade step of vision.match_stereo and count what each check removes."""
+    u0, v0 = _to_uv(pts[:, 0], pts[:, 1], calib)
+    d_guess = np.clip(prior[0] * v0 + prior[1] * u0 + prior[2], 0, cfg.max_disparity_px)
+    W = left.shape[1]
+    inside = (pts[:, 0] - d_guess) > cfg.lk_window_px          # counterpart inside right image
+    init = pts.copy()
+    init[:, 0] -= d_guess
+    lk = dict(winSize=(cfg.lk_window_px, cfg.lk_window_px), maxLevel=cfg.lk_levels,
+              criteria=(cv2.TERM_CRITERIA_EPS | cv2.TERM_CRITERIA_COUNT, 40, 0.005))
+    p_r, st, _ = cv2.calcOpticalFlowPyrLK(left, right, pts.reshape(-1, 1, 2), init.reshape(-1, 1, 2),
+                                          flags=cv2.OPTFLOW_USE_INITIAL_FLOW, **lk)
+    p_b, st_b, _ = cv2.calcOpticalFlowPyrLK(right, left, p_r, pts.reshape(-1, 1, 2).copy(),
+                                            flags=cv2.OPTFLOW_USE_INITIAL_FLOW, **lk)
+    p_r = p_r.reshape(-1, 2)
+    fb = np.linalg.norm(p_b.reshape(-1, 2) - pts, axis=1)
+    dy = np.abs(p_r[:, 1] - pts[:, 1])
+    d = pts[:, 0] - p_r[:, 0]
+    tracked = (st.ravel() == 1) & (st_b.ravel() == 1)
+    n = len(pts)
+    print(f"     breakdown of the {n} corners:")
+    print(f"       outside the shared view:           {int((~inside).sum()):4d}")
+    m = inside
+    print(f"       tracking failed:                   {int((m & ~tracked).sum()):4d}")
+    m = m & tracked
+    print(f"       forward-backward > {cfg.fb_max_px:.1f} px:         {int((m & (fb >= cfg.fb_max_px)).sum()):4d}"
+          f"   (of these, < 1.0 px: {int((m & (fb >= cfg.fb_max_px) & (fb < 1.0)).sum())})")
+    m = m & (fb < cfg.fb_max_px)
+    print(f"       row difference > {cfg.epipolar_tol_px:.1f} px:         {int((m & (dy >= cfg.epipolar_tol_px)).sum()):4d}"
+          f"   (of these, < 2.0 px: {int((m & (dy >= cfg.epipolar_tol_px) & (dy < 2.0)).sum())})")
+    m = m & (dy < cfg.epipolar_tol_px)
+    print(f"       disparity out of range:            {int((m & ((d <= cfg.min_disparity_px) | (d >= cfg.max_disparity_px))).sum()):4d}")
+    tr = inside & tracked
+    if tr.any():
+        print(f"     tracked corners: forward-backward median {np.median(fb[tr]):.2f} px, "
+              f"row difference median {np.median(dy[tr]):.2f} px (signed {np.median((p_r[:, 1] - pts[:, 1])[tr]):+.2f})")
 
 
 def main():
@@ -173,8 +212,16 @@ def main():
         if fit is not None:
             prior = fit[0]
             print(f"     coarse plane: {int(fit[1].sum())} inliers")
+    gd = global_disparity(left, right, cfg)
+    print(f"     whole-image shift (phase correlation): "
+          + (f"{gd:.0f} px" if gd is not None else "not found"))
+    pr_, search = disparity_prior(left, right, calib, cfg)
+    print("     prior used: " + ("none -> no matching possible" if pr_ is None else
+          f"d = {pr_[0]:+.3f} v {pr_[1]:+.3f} u {pr_[2]:+.1f}, search +-{search} px"))
     feat = match_stereo(left, right, calib, cfg)
-    print(f"  5. sub-pixel matches (Lucas-Kanade): {len(feat)}  (need >= {cfg.min_features})")
+    print(f"  5. matches along the row (matcher '{cfg.matcher}'): {len(feat)}  (need >= {cfg.min_features})")
+    if cfg.matcher == "lk" and prior is not None and pts is not None:
+        lk_breakdown(left, right, pts.reshape(-1, 2).astype(np.float32), prior, calib, cfg)
     m = measure_from_features(feat, calib, cfg)
     print(f"  6. plane fit: valid={m.valid}, inliers {m.n_inliers}"
           + (f", roll {m.roll_deg:.2f} pitch {m.pitch_deg:.2f} deg, h {m.height_m * 100:.1f} cm"
@@ -201,8 +248,10 @@ def main():
               "(stereo RMS too high, or cameras moved since calibrating)")
     if (pts is None or len(pts) < 50) or len(kl) < 100:
         print("  - too little texture under the cameras: use a patterned surface")
-    if m.valid:
+    if m.valid and m.n_inliers >= 100:
         print("  - matching works on this frame")
+    elif m.valid:
+        print(f"  - only {m.n_inliers} matches: works, but results will be noisy")
 
 
 if __name__ == "__main__":
