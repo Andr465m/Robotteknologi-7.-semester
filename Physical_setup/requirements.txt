@@ -3,8 +3,12 @@
 # and create the venv with --system-site-packages.
 # (pip-installing numpy/opencv into the venv can break picamera2.)
 #
+#
+#
+#
 # --- On a PC (offline analysis only: vision.py, analyze.py, groundtruth.py) ---
 #   pip install -r requirements.txt
 numpy>=1.24
 opencv-python-headless>=4.8
 matplotlib>=3.7
+smbus2

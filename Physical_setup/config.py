@@ -16,32 +16,25 @@ ROOT = Path(__file__).resolve().parent
 # driver current with its potentiometer!
 # --------------------------------------------------------------------------
 @dataclass
+
+@dataclass
 class StepperConfig:
-    # BCM GPIO numbers (NOT physical pin numbers)
-    step_pin: int = 17
-    dir_pin: int = 27
-    enable_pin: int | None = 22        # TMC2209 EN is active LOW; None if hard-wired
-    enable_active_low: bool = True
-    home_switch_pin: int | None = None  # limit/hall switch for homing; None = no homing
-    home_switch_active_low: bool = True
+    # Grove I2C Motor Driver
+    i2c_bus: int = 1
+    i2c_address: int = 0x0F
 
-    full_steps_per_rev: int = 200       # 1.8 deg motor
-    microsteps: int = 16                # must match the driver's MS1/MS2 setting
-    gear_ratio: float = 1.0             # motor revs per platform rev (belt/gear)
-    invert_direction: bool = False
+    # Motor specifications
+    full_steps_per_rev: int = 200  # Assumes 1.8 degrees per step
+    microsteps: int = 1            # Grove fine mode; no microstepping
+    gear_ratio: float = 1.0        # Motor revolutions per platform revolution
 
-    max_speed_deg_s: float = 20.0       # platform speed
-    accel_deg_s2: float = 40.0          # platform acceleration
-    min_pulse_us: float = 3.0           # STEP high time (TMC2209 needs >100 ns)
+    # Movement settings
+    max_speed_deg_s: float = 20.0
+    accel_deg_s2: float = 40.0
 
-    # Soft limits for the platform angle (deg) - protects cables
+    # Soft limits
     min_angle_deg: float = -45.0
     max_angle_deg: float = 45.0
-
-    home_speed_deg_s: float = 5.0
-    home_offset_deg: float = 0.0        # platform angle when the switch triggers
-
-    gpiochip: int | None = None         # None = auto (0 on new Pi 5 kernels, else 4)
 
     @property
     def steps_per_platform_rev(self) -> float:
@@ -50,6 +43,7 @@ class StepperConfig:
     @property
     def deg_per_step(self) -> float:
         return 360.0 / self.steps_per_platform_rev
+
 
 
 # --------------------------------------------------------------------------
