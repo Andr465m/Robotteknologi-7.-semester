@@ -13,7 +13,7 @@ The Pi only has this folder checked out from the repository (sparse checkout). C
 | File | Runs on | What it does |
 |---|---|---|
 | `main.py` | Pi | Records a run: platform sweeps while both cameras capture at 10 Hz. Saves images + timestamps + stepper log to `data/<run>/` |
-| `stepper.py` | Pi | Motor control in its **own process** (precise step timing). Logs every step as `(t_ns, steps)` |
+| `stepper.py` | Pi | Controls the Grove I2C Motor Driver over I2C from a worker thread. Logs estimated motor steps as `(t_ns, steps)` |
 | `camera.py` | Pi | Two Camera Module 3s with **software sync** (server/client), fixed exposure/focus. `ReplayCamera` plays back recorded runs |
 | `groundtruth.py` | Pi + PC | Platform angle at each frame's exposure time, interpolated from the stepper log |
 | `vision.py` | Pi + PC | The report's method: rectify → sparse stereo matches (u, v, d) → RANSAC + least-squares disparity plane → φ_vis, θ_vis and R_k. Main entry: `estimate_attitude(img0, img1, calib)` |
@@ -36,12 +36,38 @@ source .venv/bin/activate
 
 On a PC (analysis only): `pip install -r requirements.txt`.
 
+### Motor wiring (Grove I2C Motor Driver + Raspberry Pi 5)
+
+The motor is controlled by the Grove board's I2C interface; do not connect the
+motor coils directly to the Raspberry Pi GPIO pins.
+
+| Signal | Raspberry Pi / supply | Grove driver |
+|---|---|---|
+| SDA | GPIO 2 (physical pin 3) | SDA |
+| SCL | GPIO 3 (physical pin 5) | SCL |
+| Ground | Pi GND (for example, physical pin 6) | GND |
+| Logic VCC | Connected to 3V3 power
+
+Note:
+The current test setup used the Pi's 3.3 V pin for Grove VCC and observed the
+driver at I2C address `0x0f`. Raspberry Pi GPIO pins are not 5 V tolerant.
+
+Enable I2C in Raspberry Pi OS and confirm the driver is visible while powered:
+
+```bash
+i2cdetect -y 1
+```
+
+The expected address is `0f`. It should be present with the driver powered and
+stationary; a device that appears only while the motor is being turned by hand
+is not a reliable connection.
+
 ### Typical workflow
 
 ```bash
 python camera.py                       # 1. both cameras work + sync offset (should be < 100 us)
-python stepper.py --dry-run            # 2. motion profile without hardware
-python stepper.py --angle 10           # 3. real motor (driver current set first!)
+python stepper.py --dry-run            # 2. simulate a 10-degree motor move
+python stepper.py --angle 10           # 3. move the real motor 10 degrees
 python calibrate.py capture            # 4. checkerboard pairs (once, and after any camera change)
 python calibrate.py compute --square 0.025
 python main.py --sweep 20 --cycles 2   # 5. record a run
@@ -49,17 +75,48 @@ python analyze.py data/<run> --plot    # 6. evaluate (on Pi or copy data/<run> t
                                        #    --axis pitch if the motor axis is along body y
 ```
 
-### Wiring (STEP/DIR driver, e.g. TMC2209) – pins set in `config.py`
+### Run the motor with the recording system
 
-| Pi (BCM) | Driver |
-|---|---|
-| GPIO 17 | STEP |
-| GPIO 27 | DIR |
-| GPIO 22 | EN (active low) |
-| GND | GND (logic) |
-| 3V3 | VIO / VDD (logic supply) |
+From `Physical_setup`, activate the Pi virtual environment and run a small
+initial sweep:
 
-Motor power (VM) from a **separate 12 V supply** – never from the Pi. Set the driver current to the motor's rated current (read the motor label). Microstepping on the driver must match `microsteps` in `config.py` (default 16). Optional limit switch for homing: set `home_switch_pin`.
+```bash
+cd ~/Robotteknologi-7.-semester/Physical_setup
+source .venv/bin/activate
+python3 main.py --sweep 5 --cycles 1 --speed 5 --dwell 1
+```
+
+`main.py` also initializes both cameras and records a run under `data/`. It
+starts at the current physical position, which `home()` treats as 0 degrees
+(there is no home switch), moves to `-sweep` and `+sweep` for each cycle, then
+returns toward 0 when recording stops. Start with a small sweep and ensure the
+platform can move freely. The angle is estimated open-loop from commanded steps;
+missed steps are not detected.
+
+Options:
+
+- `--sweep N`: sweep from `-N` to `+N` degrees; configured software limits apply.
+- `--cycles N`: number of back-and-forth cycles.
+- `--speed N`: requested degrees per second. `config.stepper.max_speed_deg_s`
+  caps this value (currently 20 degrees/s).
+- `--dwell N`: seconds to pause at each end.
+- `--dry-run`: simulate motor commands, but still initialize cameras and record.
+- `--no-motor --duration N`: record cameras only for N seconds.
+
+For a motor-only check (no camera initialization), use `python3 stepper.py
+--angle 10`. Use `python3 stepper.py --dry-run` to exercise its software path
+without I2C hardware.
+
+### Motor troubleshooting
+
+- `i2cdetect -y 1` should show `0f` while the driver is powered.
+- `OSError: [Errno 121] Remote I/O error` means an I2C write was not
+  acknowledged. Check that `0f` remains visible after the failure, inspect the
+  I2C wiring/voltage, and confirm the separate motor supply stays connected.
+- A software-reported angle is not encoder feedback. If the motor stalls or
+  skips steps, the logged position can differ from the platform's real angle.
+- `--speed` is capped by `max_speed_deg_s` in `config.py`; change that setting
+  only after confirming the motor moves reliably at the current limit.
 
 ### Mounting conventions (must match the report)
 
@@ -71,7 +128,7 @@ Motor power (VM) from a **separate 12 V supply** – never from the Pi. Set the 
 
 ### Important notes
 
-- **Stepper ground truth is open-loop.** If the motor skips steps the log is wrong. Keep speed/acceleration moderate, home before each run, and check that the platform returns to the same mark.
+- **Stepper ground truth is open-loop.** If the motor skips steps the log is wrong. Manually align the platform to the chosen zero position before each run and check that it returns to the same mark; `home()` does not physically home it.
 - **Camera settings are fixed** (exposure, gain, white balance, focus) in `config.py`. Changing `lens_position` or `size` requires a new calibration.
 - **Rolling shutter:** Camera Module 3 reads rows over ~tens of ms. Keep rotation speed moderate and exposure short.
 - Recorded data (`data/`) and calibration images are not committed (see `Physical_setup/.gitignore`). `calibration/stereo.npz` **is** committed.

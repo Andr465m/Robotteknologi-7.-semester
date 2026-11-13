@@ -11,12 +11,10 @@ ROOT = Path(__file__).resolve().parent
 
 
 # --------------------------------------------------------------------------
-# Stepper motor: 42HS34DS37 (NEMA 17, 1.8 deg/step) via a STEP/DIR driver
-# (e.g. TMC2209). Check the motor label / coil resistance before setting the
-# driver current with its potentiometer!
+# Stepper: Lin Engineering 5618S-23-01 via Grove I2C Motor Driver (L298P).
+# The settings below assume 200 full steps/revolution (1.8 deg/step); confirm
+# this against the motor datasheet and adjust full_steps_per_rev if needed.
 # --------------------------------------------------------------------------
-@dataclass
-
 @dataclass
 class StepperConfig:
     # Grove I2C Motor Driver
