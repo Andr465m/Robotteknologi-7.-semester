@@ -13,7 +13,7 @@ import threading
 import time
 from pathlib import Path
 
-from smbus2 import SMBus
+from smbus2 import SMBus, i2c_msg
 
 from config import CONFIG
 from timebase import now_ns
@@ -88,7 +88,11 @@ class Stepper:
 
     def _write(self, command, data):
         if not self.dry_run:
-            self.i2c.write_i2c_block_data(self.address, command, data)
+            # Seeed's Arduino library sends a plain I2C transaction:
+            # command byte followed immediately by payload bytes. SMBus block
+            # writes insert a length byte, which this controller does not use.
+            message = i2c_msg.write(self.address, [command, *data])
+            self.i2c.i2c_rdwr(message)
 
     def _set_power(self, power):
         power = max(0, min(255, int(power)))
