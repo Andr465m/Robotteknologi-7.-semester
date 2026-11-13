@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import errno
 import threading
 import time
 from pathlib import Path
@@ -91,8 +92,23 @@ class Stepper:
             # Seeed's Arduino library sends a plain I2C transaction:
             # command byte followed immediately by payload bytes. SMBus block
             # writes insert a length byte, which this controller does not use.
-            message = i2c_msg.write(self.address, [command, *data])
-            self.i2c.i2c_rdwr(message)
+            payload = [command, *data]
+            for attempt in range(3):
+                try:
+                    message = i2c_msg.write(self.address, payload)
+                    self.i2c.i2c_rdwr(message)
+                    return
+                except OSError as error:
+                    # Linux reports an I2C NACK as EREMOTEIO (121). Retrying
+                    # the same register value is safe and handles brief bus
+                    # contention or a just-recovering driver controller.
+                    if error.errno != errno.EREMOTEIO or attempt == 2:
+                        raise OSError(
+                            error.errno,
+                            f"I2C write to 0x{self.address:02X} failed "
+                            f"(command 0x{command:02X}, data {data}): {error}",
+                        ) from error
+                    time.sleep(0.005)
 
     def _set_power(self, power):
         power = max(0, min(255, int(power)))

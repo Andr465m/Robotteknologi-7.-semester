@@ -216,9 +216,19 @@ def record(args) -> Path:
         cam.close()
         if motor:
             print(", motor", end="", flush=True)
-            motor.stop()
-            motor.move_to(0.0, wait=True)
-            motor.close()
+            try:
+                motor.stop()
+            except Exception as e:
+                print(f"\n[motor] stop failed: {e}")
+            try:
+                if not motor.busy:
+                    motor.move_to(0.0, wait=True)
+            except Exception as e:
+                print(f"\n[motor] return-to-zero failed: {e}")
+            try:
+                motor.close()
+            except Exception as e:
+                print(f"\n[motor] close failed: {e}")
         print(f", saving {writer.q.unfinished_tasks} queued frames", end="", flush=True)
         writer.close()
         fcsv.close()
