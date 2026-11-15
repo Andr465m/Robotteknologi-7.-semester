@@ -1,4 +1,0 @@
-services:
-  px4:
-    devices:
-      - /dev/dri:/dev/dri

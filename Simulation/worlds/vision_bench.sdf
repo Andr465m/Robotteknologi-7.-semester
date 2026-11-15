@@ -52,12 +52,12 @@
         <pose>-0.05 0.35 -0.05 0 1.5708 0</pose>
         <sensor name="left_camera" type="camera">
           <always_on>1</always_on>
-          <update_rate>15</update_rate>
+          <update_rate>10</update_rate>
           <camera>
-            <horizontal_fov>1.57</horizontal_fov>
+            <horizontal_fov>0.8727</horizontal_fov>
             <image>
-              <width>640</width>
-              <height>480</height>
+              <width>1920</width>
+              <height>1080</height>
             </image>
             <clip>
               <near>0.1</near>
@@ -70,12 +70,12 @@
         <pose>-0.05 -0.35 -0.05 0 1.5708 0</pose>
         <sensor name="right_camera" type="camera">
           <always_on>1</always_on>
-          <update_rate>15</update_rate>
+          <update_rate>10</update_rate>
           <camera>
-            <horizontal_fov>1.57</horizontal_fov>
+            <horizontal_fov>0.8727</horizontal_fov>
             <image>
-              <width>640</width>
-              <height>480</height>
+              <width>1920</width>
+              <height>1080</height>
             </image>
             <clip>
               <near>0.1</near>

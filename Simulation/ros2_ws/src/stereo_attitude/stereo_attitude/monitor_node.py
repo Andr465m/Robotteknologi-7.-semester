@@ -1,12 +1,13 @@
 """Compares every estimate with the Gazebo ground truth.
 
 Prints a status line every second, writes a CSV log (plot it with
-scripts/plot_log.py) and keeps statistics of the vision error, from which
+scripts/evaluate.py) and keeps statistics of the vision error, from which
 it suggests R for the EKF (Section 5.4.7).
 
     sub  /ground_truth/odom   nav_msgs/Odometry (Gazebo, ENU/FLU)
-    sub  /vision/attitude, /ekf/attitude, /ekf/attitude_std, /gyro_only/attitude,
-         /ekf/bias, /imu_drift/bias, /ekf/mag_bias, /mag_iron/offset, /motor/throttle
+    sub  /vision/attitude, /vision/quality, /ekf/attitude, /ekf/attitude_std,
+         /gyro_only/attitude, /ekf/bias, /imu_drift/bias, /ekf/mag_bias, /mag_iron/offset,
+         /motor/throttle, /ekf/nis, /ekf/mag_nis, /ekf/vision_delay, /baro/height, /pilot/setpoint
     pub  /ground_truth/attitude  geometry_msgs/Vector3Stamped  x=roll, y=pitch, z=yaw [rad]
 """
 import csv
@@ -31,7 +32,13 @@ COLUMNS = ['t', 'drift_on', 'iron_on', 'throttle',
            'ekf_roll', 'ekf_pitch', 'ekf_yaw', 'std_roll', 'std_pitch', 'std_yaw',
            'gyro_roll', 'gyro_pitch', 'gyro_yaw',
            'true_bp', 'true_bq', 'true_br', 'ekf_bp', 'ekf_bq', 'ekf_br',
-           'true_bmx', 'true_bmy', 'true_bmz', 'ekf_bmx', 'ekf_bmy', 'ekf_bmz']
+           'true_bmx', 'true_bmy', 'true_bmz', 'ekf_bmx', 'ekf_bmy', 'ekf_bmz',
+           # absolute sim time (to merge with the nav / phase logs), heights, vision quality
+           # and NIS (only in the row where they arrived), the pilot's attitude setpoint
+           'stamp', 'true_height', 'baro_height', 'vis_inliers', 'vis_residual_px', 'vis_ms',
+           'nis_vision', 'nis_mag', 'roll_sp', 'pitch_sp', 'vis_delay_ms',
+           # ground truth at the image time (the vision columns refer to it, not to the row's time)
+           'vis_true_roll', 'vis_true_pitch']
 
 
 def vec(msg):
@@ -58,7 +65,12 @@ class MonitorNode(Node):
         self.true_bias = self.ekf_bias = (0.0, 0.0, 0.0)
         self.true_mag_bias = self.ekf_mag_bias = (0.0, 0.0, 0.0)
         self.throttle = math.nan
-        self.new_vision = None
+        self.height = self.baro_height = math.nan
+        self.setpoint = (math.nan, math.nan)
+        self.new_vision = self.new_quality = None
+        self.nis = {'vision': math.nan, 'mag': math.nan}
+        self.vis_delay = math.nan
+        self.vis_truth = None
         self.vision_errors = []
         self.t0 = None
         self.n_status = 0
@@ -78,6 +90,13 @@ class MonitorNode(Node):
         self.create_subscription(Vector3Stamped, 'mag_iron/offset', keep('true_mag_bias'), 10)
         self.create_subscription(Float64, 'motor/throttle',
                                  lambda m: setattr(self, 'throttle', m.data), 10)
+        self.create_subscription(Vector3Stamped, 'vision/quality', keep('new_quality'), 10)
+        self.create_subscription(Float64, 'ekf/nis', lambda m: self.nis.update(vision=m.data), 10)
+        self.create_subscription(Float64, 'ekf/mag_nis', lambda m: self.nis.update(mag=m.data), 10)
+        self.create_subscription(Float64, 'baro/height', lambda m: setattr(self, 'baro_height', m.data), 10)
+        self.create_subscription(Vector3Stamped, 'pilot/setpoint',
+                                 lambda m: setattr(self, 'setpoint', (m.vector.x, m.vector.y)), 10)
+        self.create_subscription(Float64, 'ekf/vision_delay', lambda m: setattr(self, 'vis_delay', m.data), 10)
         self.create_timer(1.0, self.print_status)
         self.get_logger().info(f'logging to {self.path}')
 
@@ -85,21 +104,29 @@ class MonitorNode(Node):
         q = msg.pose.pose.orientation
         euler = gz_quat_to_euler(q.x, q.y, q.z, q.w)
         self.truth_history.append((stamp_to_sec(msg.header.stamp), euler))
+        self.height = msg.pose.pose.position.z
         out = Vector3Stamped()
         out.header = msg.header
         out.vector.x, out.vector.y, out.vector.z = euler
         self.pub_truth.publish(out)
 
     def truth_at(self, t):
-        """Ground truth closest in time to stamp t, so that the pipeline's latency
-        does not show up as an estimation error during fast manoeuvres."""
+        """Ground truth at stamp t, interpolated between the 50 Hz samples, so that the
+        pipeline's latency does not show up as an estimation error in fast manoeuvres."""
         if not self.truth_history:
             return None
-        return min(self.truth_history, key=lambda h: abs(h[0] - t))[1]
+        h = self.truth_history
+        if t <= h[0][0] or t >= h[-1][0]:
+            return min(h, key=lambda s: abs(s[0] - t))[1]
+        k = next(i for i in range(len(h)) if h[i][0] >= t)
+        (t0, a), (t1, b) = h[k - 1], h[k]
+        w = (t - t0) / (t1 - t0) if t1 > t0 else 0.0
+        return tuple(float(x + w * wrap_angle(y - x)) for x, y in zip(a, b))
 
     def on_vision(self, msg):
         self.vision = self.new_vision = vec(msg)
         truth = self.truth_at(stamp_to_sec(msg.header.stamp))
+        self.vis_truth = truth[:2] if truth is not None else (math.nan, math.nan)
         if truth is not None:
             self.vision_errors.append(wrap_angle(np.array(self.vision[:2]) - truth[:2]))
 
@@ -112,11 +139,18 @@ class MonitorNode(Node):
             return
         self.t0 = t if self.t0 is None else self.t0
         vis = self.new_vision or NAN3   # vision only in the row where it arrived
-        self.new_vision = None
+        quality = self.new_quality or NAN3
+        self.new_vision = self.new_quality = None
+        nis = self.nis['vision'], self.nis['mag']
+        self.nis = {'vision': math.nan, 'mag': math.nan}
+        delay, self.vis_delay = self.vis_delay, math.nan
+        vis_truth, self.vis_truth = (self.vis_truth if vis is not NAN3 else None), None
         gyro = self.gyro or NAN3
         self.csv.writerow([round(t - self.t0, 4), int(self.drift_on), int(self.iron_on),
                            self.throttle, *self.truth, *vis, *self.ekf, *self.ekf_std, *gyro,
-                           *self.true_bias, *self.ekf_bias, *self.true_mag_bias, *self.ekf_mag_bias])
+                           *self.true_bias, *self.ekf_bias, *self.true_mag_bias, *self.ekf_mag_bias,
+                           round(t, 4), self.height, self.baro_height, *quality, *nis, *self.setpoint, delay,
+                           *(vis_truth or (math.nan, math.nan))])
 
     @property
     def drift_on(self):

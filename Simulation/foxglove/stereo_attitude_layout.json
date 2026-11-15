@@ -226,26 +226,6 @@
       "sidebarDimension": 240,
       "followingViewWidth": 120
     },
-    "Button.Button!sa1": {
-      "foxglovePanelTitle": "/imu_drift/enable",
-      "outputMode": "service",
-      "name": "/imu_drift/enable",
-      "buttonMode": "toggle",
-      "inactiveColor": "#2ca02c",
-      "inactiveText": "Enable drift",
-      "activeColor": "#d62728",
-      "activeText": "Disable drift"
-    },
-    "Button.Button!sa2": {
-      "foxglovePanelTitle": "/mag_iron/enable",
-      "outputMode": "service",
-      "name": "/mag_iron/enable",
-      "buttonMode": "toggle",
-      "inactiveColor": "#2ca02c",
-      "inactiveText": "Enable iron",
-      "activeColor": "#d62728",
-      "activeText": "Disable iron"
-    },
     "Flight Indicators.AttitudeIndicator!sa1": {
       "foxglovePanelTitle": "EKF attitude",
       "pitchPath": "/studio_script/instruments.ekf_pitch",
@@ -265,7 +245,7 @@
       "reverse": false
     },
     "3D!sa1": {
-      "foxglovePanelTitle": "3D: true flight path (Odometry to Pose Converter trail)",
+      "foxglovePanelTitle": "3D: flight path and dead-reckoned tracks",
       "followTf": "rc_cessna_stereo_0/odom",
       "followMode": "follow-none",
       "cameraState": {
@@ -300,6 +280,38 @@
         "/ground_truth/odom": {
           "visible": true,
           "convertTo": "foxglove.SceneUpdate"
+        },
+        "/nav/path/truth": {
+          "visible": true,
+          "lineWidth": 2,
+          "gradient": [
+            "#000000",
+            "#000000"
+          ]
+        },
+        "/nav/path/previous": {
+          "visible": true,
+          "lineWidth": 2,
+          "gradient": [
+            "#9e9e9e",
+            "#9e9e9e"
+          ]
+        },
+        "/nav/path/gyro_only": {
+          "visible": true,
+          "lineWidth": 2,
+          "gradient": [
+            "#ff7f0e",
+            "#ff7f0e"
+          ]
+        },
+        "/nav/path/ekf": {
+          "visible": true,
+          "lineWidth": 2,
+          "gradient": [
+            "#1f77b4",
+            "#1f77b4"
+          ]
         }
       },
       "layers": {
@@ -1065,6 +1077,125 @@
       "activeTabIdx": 0,
       "tabs": [
         {
+          "title": "Pilot",
+          "layout": {
+            "first": {
+              "first": "Image!nav_full",
+              "second": "Image!nav_zoom",
+              "direction": "column",
+              "splitPercentage": 60.0
+            },
+            "second": {
+              "first": "RawMessages!pilot_status",
+              "second": {
+                "first": {
+                  "first": {
+                    "first": "CallService!takeoff",
+                    "second": {
+                      "first": "CallService!circle",
+                      "second": {
+                        "first": "CallService!line",
+                        "second": "CallService!hold",
+                        "direction": "row",
+                        "splitPercentage": 50.0
+                      },
+                      "direction": "row",
+                      "splitPercentage": 33.3
+                    },
+                    "direction": "row",
+                    "splitPercentage": 25.0
+                  },
+                  "second": {
+                    "first": {
+                      "first": "CallService!attitude",
+                      "second": {
+                        "first": "CallService!level",
+                        "second": {
+                          "first": "CallService!reset",
+                          "second": {
+                            "first": "CallService!cam_off",
+                            "second": "CallService!cam_on",
+                            "direction": "row",
+                            "splitPercentage": 50.0
+                          },
+                          "direction": "row",
+                          "splitPercentage": 33.3
+                        },
+                        "direction": "row",
+                        "splitPercentage": 25.0
+                      },
+                      "direction": "row",
+                      "splitPercentage": 20.0
+                    },
+                    "second": {
+                      "first": "CallService!drift_on",
+                      "second": {
+                        "first": "CallService!drift_off",
+                        "second": {
+                          "first": "CallService!iron_on",
+                          "second": "CallService!iron_off",
+                          "direction": "row",
+                          "splitPercentage": 50.0
+                        },
+                        "direction": "row",
+                        "splitPercentage": 33.3
+                      },
+                      "direction": "row",
+                      "splitPercentage": 25.0
+                    },
+                    "direction": "column",
+                    "splitPercentage": 50.0
+                  },
+                  "direction": "column",
+                  "splitPercentage": 33.3
+                },
+                "second": {
+                  "first": {
+                    "first": "Teleop!stick",
+                    "second": {
+                      "first": "Teleop!speed",
+                      "second": "Publish!altitude",
+                      "direction": "row",
+                      "splitPercentage": 50.0
+                    },
+                    "direction": "row",
+                    "splitPercentage": 33.3
+                  },
+                  "second": {
+                    "first": "Plot!pilot_roll",
+                    "second": {
+                      "first": "Plot!pilot_pitch",
+                      "second": {
+                        "first": "Plot!nav_error",
+                        "second": {
+                          "first": "Plot!pilot_height",
+                          "second": "Plot!pilot_speed",
+                          "direction": "row",
+                          "splitPercentage": 50.0
+                        },
+                        "direction": "column",
+                        "splitPercentage": 50.0
+                      },
+                      "direction": "column",
+                      "splitPercentage": 33.3
+                    },
+                    "direction": "column",
+                    "splitPercentage": 25.0
+                  },
+                  "direction": "column",
+                  "splitPercentage": 28.0
+                },
+                "direction": "column",
+                "splitPercentage": 22.0
+              },
+              "direction": "column",
+              "splitPercentage": 7.0
+            },
+            "direction": "row",
+            "splitPercentage": 52.0
+          }
+        },
+        {
           "title": "Flight",
           "layout": {
             "first": {
@@ -1101,9 +1232,29 @@
                 "splitPercentage": 55.0
               },
               "second": {
-                "first": "Button.Button!sa1",
+                "first": {
+                  "first": "CallService!drift_on_f",
+                  "second": {
+                    "first": "CallService!drift_off_f",
+                    "second": {
+                      "first": "CallService!iron_on_f",
+                      "second": "CallService!iron_off_f",
+                      "direction": "row",
+                      "splitPercentage": 50.0
+                    },
+                    "direction": "row",
+                    "splitPercentage": 33.3
+                  },
+                  "direction": "row",
+                  "splitPercentage": 25.0
+                },
                 "second": {
-                  "first": "Button.Button!sa2",
+                  "first": {
+                    "first": "CallService!cam_off_f",
+                    "second": "CallService!cam_on_f",
+                    "direction": "row",
+                    "splitPercentage": 50.0
+                  },
                   "second": {
                     "first": "Flight Indicators.AttitudeIndicator!sa1",
                     "second": "Gauge!sa1",
@@ -1307,6 +1458,467 @@
             "direction": "row",
             "splitPercentage": 33.3
           }
+        }
+      ]
+    },
+    "Image!nav_full": {
+      "foxglovePanelTitle": "Top view: whole flight (dead reckoning per estimate)",
+      "imageMode": {
+        "imageTopic": "/nav/topdown/compressed"
+      }
+    },
+    "Image!nav_zoom": {
+      "foxglovePanelTitle": "Top view: around the plane",
+      "imageMode": {
+        "imageTopic": "/nav/topdown_zoom/compressed"
+      }
+    },
+    "RawMessages!pilot_status": {
+      "foxglovePanelTitle": "Pilot",
+      "topicPath": "/pilot/status.data",
+      "diffEnabled": false,
+      "diffMethod": "custom",
+      "diffTopicPath": "",
+      "showFullMessageForDiff": false,
+      "expansion": "all",
+      "fontSize": 14
+    },
+    "CallService!takeoff": {
+      "foxglovePanelTitle": "Take off",
+      "serviceName": "/pilot/takeoff",
+      "requestPayload": "{}",
+      "layout": "vertical",
+      "editingMode": false,
+      "buttonText": "Take off",
+      "buttonColor": "#2ca02c",
+      "buttonTooltip": "Arm, take off, hold",
+      "timeoutSeconds": 10
+    },
+    "CallService!circle": {
+      "foxglovePanelTitle": "Circle",
+      "serviceName": "/pilot/circle",
+      "requestPayload": "{}",
+      "layout": "vertical",
+      "editingMode": false,
+      "buttonText": "Circle",
+      "buttonColor": "#1f77b4",
+      "buttonTooltip": "Auto: loiter circle over home",
+      "timeoutSeconds": 10
+    },
+    "CallService!line": {
+      "foxglovePanelTitle": "Line",
+      "serviceName": "/pilot/line",
+      "requestPayload": "{}",
+      "layout": "vertical",
+      "editingMode": false,
+      "buttonText": "Line",
+      "buttonColor": "#1f77b4",
+      "buttonTooltip": "Auto: straight legs east-west",
+      "timeoutSeconds": 10
+    },
+    "CallService!hold": {
+      "foxglovePanelTitle": "Hold here",
+      "serviceName": "/pilot/hold",
+      "requestPayload": "{}",
+      "layout": "vertical",
+      "editingMode": false,
+      "buttonText": "Hold here",
+      "buttonColor": "#1f77b4",
+      "buttonTooltip": "Auto: circle where the plane is",
+      "timeoutSeconds": 10
+    },
+    "CallService!attitude": {
+      "foxglovePanelTitle": "Attitude flight",
+      "serviceName": "/pilot/attitude",
+      "requestPayload": "{}",
+      "layout": "vertical",
+      "editingMode": false,
+      "buttonText": "Attitude flight",
+      "buttonColor": "#9467bd",
+      "buttonTooltip": "Stabilized: the d-pad / joystick sets roll and pitch",
+      "timeoutSeconds": 10
+    },
+    "CallService!level": {
+      "foxglovePanelTitle": "Wings level",
+      "serviceName": "/pilot/level",
+      "requestPayload": "{}",
+      "layout": "vertical",
+      "editingMode": false,
+      "buttonText": "Wings level",
+      "buttonColor": "#1f77b4",
+      "buttonTooltip": "Roll and pitch setpoint to 0",
+      "timeoutSeconds": 10
+    },
+    "CallService!reset": {
+      "foxglovePanelTitle": "Restart tracks",
+      "serviceName": "/nav/reset",
+      "requestPayload": "{}",
+      "layout": "vertical",
+      "editingMode": false,
+      "buttonText": "Restart tracks",
+      "buttonColor": "#7f7f7f",
+      "buttonTooltip": "Dead-reckoned tracks start again at the true position",
+      "timeoutSeconds": 10
+    },
+    "CallService!cam_off": {
+      "foxglovePanelTitle": "Camera OFF",
+      "serviceName": "/vision/enable",
+      "requestPayload": "{\"data\": false}",
+      "layout": "vertical",
+      "editingMode": false,
+      "buttonText": "Camera OFF",
+      "buttonColor": "#d62728",
+      "buttonTooltip": "Simulated camera outage",
+      "timeoutSeconds": 10
+    },
+    "CallService!cam_on": {
+      "foxglovePanelTitle": "Camera ON",
+      "serviceName": "/vision/enable",
+      "requestPayload": "{\"data\": true}",
+      "layout": "vertical",
+      "editingMode": false,
+      "buttonText": "Camera ON",
+      "buttonColor": "#2ca02c",
+      "buttonTooltip": "",
+      "timeoutSeconds": 10
+    },
+    "CallService!drift_on": {
+      "foxglovePanelTitle": "Drift ON",
+      "serviceName": "/imu_drift/enable",
+      "requestPayload": "{\"data\": true}",
+      "layout": "vertical",
+      "editingMode": false,
+      "buttonText": "Drift ON",
+      "buttonColor": "#d62728",
+      "buttonTooltip": "Gyro bias on the IMU the EKF uses (PX4 keeps flying on its clean IMU)",
+      "timeoutSeconds": 10
+    },
+    "CallService!drift_off": {
+      "foxglovePanelTitle": "Drift OFF",
+      "serviceName": "/imu_drift/enable",
+      "requestPayload": "{\"data\": false}",
+      "layout": "vertical",
+      "editingMode": false,
+      "buttonText": "Drift OFF",
+      "buttonColor": "#2ca02c",
+      "buttonTooltip": "",
+      "timeoutSeconds": 10
+    },
+    "CallService!iron_on": {
+      "foxglovePanelTitle": "Iron ON",
+      "serviceName": "/mag_iron/enable",
+      "requestPayload": "{\"data\": true}",
+      "layout": "vertical",
+      "editingMode": false,
+      "buttonText": "Iron ON",
+      "buttonColor": "#d62728",
+      "buttonTooltip": "Hard-iron + motor offset on the magnetometer (on at start)",
+      "timeoutSeconds": 10
+    },
+    "CallService!iron_off": {
+      "foxglovePanelTitle": "Iron OFF",
+      "serviceName": "/mag_iron/enable",
+      "requestPayload": "{\"data\": false}",
+      "layout": "vertical",
+      "editingMode": false,
+      "buttonText": "Iron OFF",
+      "buttonColor": "#2ca02c",
+      "buttonTooltip": "",
+      "timeoutSeconds": 10
+    },
+    "Teleop!stick": {
+      "foxglovePanelTitle": "Stick: roll (left/right), pitch (up/down)",
+      "topic": "/pilot/stick",
+      "publishRate": 20,
+      "upButton": {
+        "field": "angular-y",
+        "value": 1
+      },
+      "downButton": {
+        "field": "angular-y",
+        "value": -1
+      },
+      "leftButton": {
+        "field": "angular-x",
+        "value": -1
+      },
+      "rightButton": {
+        "field": "angular-x",
+        "value": 1
+      },
+      "stopButton": {
+        "field": "linear-z",
+        "value": 0
+      },
+      "autoSendStopOnRelease": false
+    },
+    "Teleop!speed": {
+      "foxglovePanelTitle": "Airspeed (up/down), rudder (left/right)",
+      "topic": "/pilot/speed",
+      "publishRate": 20,
+      "upButton": {
+        "field": "linear-x",
+        "value": 1
+      },
+      "downButton": {
+        "field": "linear-x",
+        "value": -1
+      },
+      "leftButton": {
+        "field": "angular-z",
+        "value": -1
+      },
+      "rightButton": {
+        "field": "angular-z",
+        "value": 1
+      },
+      "stopButton": {
+        "field": "linear-z",
+        "value": 0
+      },
+      "autoSendStopOnRelease": false
+    },
+    "Plot!pilot_roll": {
+      "foxglovePanelTitle": "Roll [deg]",
+      "paths": [
+        {
+          "value": "/ground_truth/attitude.vector.x.@degrees",
+          "enabled": true,
+          "timestampMethod": "receiveTime",
+          "label": "truth",
+          "color": "#2ca02c"
+        },
+        {
+          "value": "/pilot/setpoint.vector.x.@degrees",
+          "enabled": true,
+          "timestampMethod": "receiveTime",
+          "label": "setpoint (stick)",
+          "color": "#9467bd"
+        },
+        {
+          "value": "/ekf/attitude.vector.x.@degrees",
+          "enabled": true,
+          "timestampMethod": "receiveTime",
+          "label": "EKF",
+          "color": "#1f77b4"
+        },
+        {
+          "value": "/gyro_only/attitude.vector.x.@degrees",
+          "enabled": true,
+          "timestampMethod": "receiveTime",
+          "label": "gyro only",
+          "color": "#ff7f0e"
+        }
+      ],
+      "showXAxisLabels": true,
+      "showYAxisLabels": true,
+      "showLegend": true,
+      "legendDisplay": "floating",
+      "showPlotValuesInLegend": true,
+      "isSynced": true,
+      "xAxisVal": "timestamp",
+      "sidebarDimension": 240,
+      "followingViewWidth": 120
+    },
+    "Plot!pilot_pitch": {
+      "foxglovePanelTitle": "Pitch [deg]",
+      "paths": [
+        {
+          "value": "/ground_truth/attitude.vector.y.@degrees",
+          "enabled": true,
+          "timestampMethod": "receiveTime",
+          "label": "truth",
+          "color": "#2ca02c"
+        },
+        {
+          "value": "/pilot/setpoint.vector.y.@degrees",
+          "enabled": true,
+          "timestampMethod": "receiveTime",
+          "label": "setpoint (stick)",
+          "color": "#9467bd"
+        },
+        {
+          "value": "/ekf/attitude.vector.y.@degrees",
+          "enabled": true,
+          "timestampMethod": "receiveTime",
+          "label": "EKF",
+          "color": "#1f77b4"
+        },
+        {
+          "value": "/gyro_only/attitude.vector.y.@degrees",
+          "enabled": true,
+          "timestampMethod": "receiveTime",
+          "label": "gyro only",
+          "color": "#ff7f0e"
+        }
+      ],
+      "showXAxisLabels": true,
+      "showYAxisLabels": true,
+      "showLegend": true,
+      "legendDisplay": "floating",
+      "showPlotValuesInLegend": true,
+      "isSynced": true,
+      "xAxisVal": "timestamp",
+      "sidebarDimension": 240,
+      "followingViewWidth": 120
+    },
+    "Plot!nav_error": {
+      "foxglovePanelTitle": "Dead-reckoning position error [m]",
+      "paths": [
+        {
+          "value": "/nav/error.vector.x",
+          "enabled": true,
+          "timestampMethod": "receiveTime",
+          "label": "gyro only",
+          "color": "#ff7f0e"
+        },
+        {
+          "value": "/nav/error.vector.y",
+          "enabled": true,
+          "timestampMethod": "receiveTime",
+          "label": "EKF",
+          "color": "#1f77b4"
+        }
+      ],
+      "showXAxisLabels": true,
+      "showYAxisLabels": true,
+      "showLegend": true,
+      "legendDisplay": "floating",
+      "showPlotValuesInLegend": true,
+      "isSynced": true,
+      "xAxisVal": "timestamp",
+      "sidebarDimension": 240,
+      "followingViewWidth": 120
+    },
+    "Plot!pilot_speed": {
+      "foxglovePanelTitle": "Airspeed [m/s]",
+      "paths": [
+        {
+          "value": "/pilot/airspeed.vector.x",
+          "enabled": true,
+          "timestampMethod": "receiveTime",
+          "label": "airspeed",
+          "color": "#1f77b4"
+        },
+        {
+          "value": "/pilot/airspeed.vector.y",
+          "enabled": true,
+          "timestampMethod": "receiveTime",
+          "label": "setpoint",
+          "color": "#9467bd"
+        }
+      ],
+      "showXAxisLabels": true,
+      "showYAxisLabels": true,
+      "showLegend": true,
+      "legendDisplay": "floating",
+      "showPlotValuesInLegend": true,
+      "isSynced": true,
+      "xAxisVal": "timestamp",
+      "sidebarDimension": 240,
+      "followingViewWidth": 120
+    },
+    "CallService!drift_on_f": {
+      "foxglovePanelTitle": "Drift ON",
+      "serviceName": "/imu_drift/enable",
+      "requestPayload": "{\"data\": true}",
+      "layout": "vertical",
+      "editingMode": false,
+      "buttonText": "Drift ON",
+      "buttonColor": "#d62728",
+      "buttonTooltip": "Gyro bias on the IMU the EKF uses (PX4 keeps flying on its clean IMU)",
+      "timeoutSeconds": 10
+    },
+    "CallService!drift_off_f": {
+      "foxglovePanelTitle": "Drift OFF",
+      "serviceName": "/imu_drift/enable",
+      "requestPayload": "{\"data\": false}",
+      "layout": "vertical",
+      "editingMode": false,
+      "buttonText": "Drift OFF",
+      "buttonColor": "#2ca02c",
+      "buttonTooltip": "",
+      "timeoutSeconds": 10
+    },
+    "CallService!iron_on_f": {
+      "foxglovePanelTitle": "Iron ON",
+      "serviceName": "/mag_iron/enable",
+      "requestPayload": "{\"data\": true}",
+      "layout": "vertical",
+      "editingMode": false,
+      "buttonText": "Iron ON",
+      "buttonColor": "#d62728",
+      "buttonTooltip": "Hard-iron + motor offset on the magnetometer (on at start)",
+      "timeoutSeconds": 10
+    },
+    "CallService!iron_off_f": {
+      "foxglovePanelTitle": "Iron OFF",
+      "serviceName": "/mag_iron/enable",
+      "requestPayload": "{\"data\": false}",
+      "layout": "vertical",
+      "editingMode": false,
+      "buttonText": "Iron OFF",
+      "buttonColor": "#2ca02c",
+      "buttonTooltip": "",
+      "timeoutSeconds": 10
+    },
+    "CallService!cam_off_f": {
+      "foxglovePanelTitle": "Camera OFF",
+      "serviceName": "/vision/enable",
+      "requestPayload": "{\"data\": false}",
+      "layout": "vertical",
+      "editingMode": false,
+      "buttonText": "Camera OFF",
+      "buttonColor": "#d62728",
+      "buttonTooltip": "",
+      "timeoutSeconds": 10
+    },
+    "CallService!cam_on_f": {
+      "foxglovePanelTitle": "Camera ON",
+      "serviceName": "/vision/enable",
+      "requestPayload": "{\"data\": true}",
+      "layout": "vertical",
+      "editingMode": false,
+      "buttonText": "Camera ON",
+      "buttonColor": "#2ca02c",
+      "buttonTooltip": "",
+      "timeoutSeconds": 10
+    },
+    "Publish!altitude": {
+      "foxglovePanelTitle": "Height setpoint [m above home]: edit the number, then Set height",
+      "topicName": "/pilot/altitude",
+      "datatype": "std_msgs/msg/Float64",
+      "buttonText": "Set height",
+      "buttonColor": "#1f77b4",
+      "buttonTooltip": "Take off / Circle / Line / Hold fly to this height (default 3000 m)",
+      "advancedView": true,
+      "value": "{\n  \"data\": 3000\n}"
+    },
+    "Plot!pilot_height": {
+      "foxglovePanelTitle": "Height above home [m]",
+      "showXAxisLabels": true,
+      "showYAxisLabels": true,
+      "showLegend": true,
+      "legendDisplay": "floating",
+      "showPlotValuesInLegend": true,
+      "isSynced": true,
+      "xAxisVal": "timestamp",
+      "sidebarDimension": 240,
+      "followingViewWidth": 120,
+      "paths": [
+        {
+          "value": "/pilot/height.vector.x",
+          "enabled": true,
+          "timestampMethod": "receiveTime",
+          "label": "height",
+          "color": "#1f77b4"
+        },
+        {
+          "value": "/pilot/height.vector.y",
+          "enabled": true,
+          "timestampMethod": "receiveTime",
+          "label": "setpoint",
+          "color": "#9467bd"
         }
       ]
     }
