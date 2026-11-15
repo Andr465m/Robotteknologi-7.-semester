@@ -55,6 +55,9 @@ param set-default NAV_DLL_ACT 0
 param set-default COM_RCL_EXCEPT 7
 # Allow missions without a landing (the "line" pattern loops forever)
 param set-default MIS_TKO_LAND_REQ 0
+# Stick input only from MAVLink MANUAL_CONTROL: the pilot node (attitude flight
+# from Foxglove) is the plane's "RC transmitter"
+param set-default COM_RC_IN_MODE 1
 
 param set-default RWTO_TKOFF 1
 

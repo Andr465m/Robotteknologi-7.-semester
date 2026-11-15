@@ -3,7 +3,8 @@ import math
 
 import numpy as np
 
-from stereo_attitude.attitude_ekf import AttitudeEKF, euler_rates, mag_model
+from stereo_attitude.attitude_ekf import (AttitudeEKF, VisionDelay, euler_rates, kinematics_jacobians,
+                                          mag_model)
 from stereo_attitude.disparity_plane import fit_disparity_plane
 from stereo_attitude.frames import (euler_to_gz_quat, euler_to_rotmat, flu_to_frd,
                                     gz_quat_to_euler, wrap_angle)
@@ -16,12 +17,12 @@ GYRO_BIAS = np.array([0.01, -0.008, 0.005])
 
 
 def synthetic_features(roll, pitch, h, n=300, pixel_noise=0.1, seed=0):
-    """Ground points seen by the down-looking stereo pair, eq. 5.45 - 5.48."""
+    """Ground points seen by the down-looking stereo pair, eq. 5.45 - 5.49."""
     rng = np.random.default_rng(seed)
-    n_body = euler_to_rotmat(roll, pitch, 0.3).T @ [0, 0, 1]     # eq. 5.46
+    n_body = euler_to_rotmat(roll, pitch, 0.3).T @ [0, 0, 1]     # eq. 5.47
     u = rng.uniform(-320, 320, n)
     v = rng.uniform(-240, 240, n)
-    Z = h * F / (n_body[0] * v + n_body[1] * u + n_body[2] * F)  # eq. 5.47
+    Z = h * F / (n_body[0] * v + n_body[1] * u + n_body[2] * F)  # eq. 5.48
     d = F * B / Z + rng.normal(0, pixel_noise, n)
     return u, v, d
 
@@ -75,7 +76,8 @@ def test_gazebo_magnetometer_matches_field_model():
 
 def test_plane_fit_recovers_attitude():
     for roll, pitch in [(0.0, 0.0), (0.3, 0.05), (-0.25, -0.1)]:
-        fit = fit_disparity_plane(*synthetic_features(roll, pitch, 30.0), F, B)
+        fit = fit_disparity_plane(*synthetic_features(roll, pitch, 30.0), F, B,
+                                  rng=np.random.default_rng(0))
         # 0.1 px disparity noise gives ~0.1 deg std on the angles
         assert abs(fit.roll - roll) < math.radians(0.4)
         assert abs(fit.pitch - pitch) < math.radians(0.4)
@@ -85,7 +87,7 @@ def test_plane_fit_recovers_attitude():
 def test_plane_fit_rejects_outliers():
     u, v, d = synthetic_features(0.2, 0.0, 30.0)
     d[:30] += 5.0                                 # 10 % gross mismatches
-    fit = fit_disparity_plane(u, v, d, F, B)
+    fit = fit_disparity_plane(u, v, d, F, B, rng=np.random.default_rng(0))
     assert abs(fit.roll - 0.2) < math.radians(0.4)
     assert fit.n_used <= 270
 
@@ -97,6 +99,24 @@ def test_mag_jacobian_matches_finite_differences():
         dx = np.zeros(9)
         dx[i] = 1e-6
         assert np.allclose((mag_model(x + dx, M_NED)[0] - h) / 1e-6, H[:, i], atol=1e-4)
+
+
+def test_kinematics_jacobians_match_finite_differences():
+    x = np.array([0.3, -0.2, 2.0, 0.01, -0.02, 0.005, 1.0, -2.0, 3.0])
+    gyro = np.array([0.1, 0.05, -0.2])
+
+    def x_dot(x, u):
+        return np.r_[euler_rates(x[0], x[1], *(u - x[3:6])), np.zeros(6)]
+
+    A, Bu = kinematics_jacobians(x, gyro)
+    for i in range(9):
+        dx = np.zeros(9)
+        dx[i] = 1e-7
+        assert np.allclose((x_dot(x + dx, gyro) - x_dot(x, gyro)) / 1e-7, A[:, i], atol=1e-5)
+    for i in range(3):
+        du = np.zeros(3)
+        du[i] = 1e-7
+        assert np.allclose((x_dot(x, gyro + du) - x_dot(x, gyro)) / 1e-7, Bu[:, i], atol=1e-5)
 
 
 def test_initial_yaw_from_magnetometer():
@@ -163,3 +183,42 @@ def test_ekf_estimates_yaw_and_both_biases():
     assert np.mean(bm_err[t[1:] > 120]) < 0.5            # b_m tracked [uT]
     assert np.all(np.abs(ekf.x[:2] - att[-1, :2]) < math.radians(0.5))
     assert np.all(np.abs(ekf.bias - GYRO_BIAS) < 0.002)   # all three gyro biases [rad/s]
+
+
+def test_gyro_bias_step_does_not_lock_out_the_vision():
+    """A sudden gyro bias step during a short vision gap: without the bias-jump
+    handling the NIS gate rejects every following (correct) vision update."""
+    def fly(vision_max_rejects):
+        rng = np.random.default_rng(3)
+        t, dt, att, rates, _ = flight(T=100.0)
+        ekf = AttitudeEKF(0.002, 0.0005, np.diag([math.radians(0.2) ** 2] * 2), M_NED, 0.5, 0.1,
+                          vision_max_rejects=vision_max_rejects)
+        mag = lambda k: euler_to_rotmat(*att[k]).T @ M_NED + HARD_IRON + rng.normal(0, 0.3, 3)  # noqa: E731
+        ekf.initialize(*att[0, :2], mag(0), HARD_IRON, 1.0)
+        bias, rejects, streak = np.radians([2.0, -1.6, 1.0]), 0, 0
+        for k in range(1, len(t)):
+            ekf.predict(rates[k] + (bias if t[k] > 50 else 0) + rng.normal(0, 3.4e-4, 3), dt)
+            if k % 17 == 0 and not 50 < t[k] < 51.5:            # 1.5 s without vision at the step
+                ok, _ = ekf.update_vision(att[k, :2] + rng.normal(0, math.radians(0.15), 2))
+                rejects += not ok
+            if k % 25 == 0:
+                ekf.update_mag(mag(k))
+        return rejects, np.degrees(np.linalg.norm(ekf.bias - bias))
+
+    rejects, bias_err = fly(5)
+    assert rejects <= 10 and bias_err < 0.1
+    assert fly(10 ** 9)[0] > 50                                 # locked out without it
+
+
+def test_vision_delay_brings_the_measurement_to_now():
+    """Rolling at 50 deg/s: a 60 ms old roll measurement is 3 deg behind; after the
+    extrapolation it matches the current attitude."""
+    delay, dt, rate = VisionDelay(), 1 / 250, math.radians(50)
+    t = np.arange(0, 1, dt)
+    for ti in t:
+        delay.add(ti, (rate, 0.0), dt)
+    t_image = t[-1] - 0.06
+    roll_then, roll_now = rate * (t_image + dt), rate * (t[-1] + dt)
+    y = delay.compensate([roll_then, 0.0], t_image)
+    assert abs(y[0] - roll_now) < math.radians(0.3)
+    assert np.allclose(delay.compensate([0.1, 0.2], t[-1] + 1.0), [0.1, 0.2])   # outside: unchanged

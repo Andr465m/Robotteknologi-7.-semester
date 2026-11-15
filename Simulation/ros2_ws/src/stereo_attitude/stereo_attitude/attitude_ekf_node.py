@@ -15,17 +15,20 @@ same gyro without any correction ("gyro only").
     pub  /ekf/mag_bias        geometry_msgs/Vector3Stamped  estimated magnetometer bias [uT]
     pub  /ekf/nis             std_msgs/Float64              NIS of every vision update
     pub  /ekf/mag_nis         std_msgs/Float64              NIS of every magnetometer update
+    pub  /ekf/vision_delay    std_msgs/Float64              image age at its update [ms]
     pub  /gyro_only/attitude  geometry_msgs/Vector3Stamped
     pub  /baro/height         std_msgs/Float64              barometric height above start [m]
+    sub  /gyro_only/reset     std_msgs/Empty   restart the gyro-only integration from the EKF
+                              attitude (nav_node does this when the drift is switched on)
 """
 import numpy as np
 import rclpy
 from geometry_msgs.msg import Vector3Stamped
 from rclpy.node import Node
 from sensor_msgs.msg import FluidPressure, Imu, MagneticField
-from std_msgs.msg import Float64
+from std_msgs.msg import Empty, Float64
 
-from .attitude_ekf import DISTURBED, AttitudeEKF, euler_rates
+from .attitude_ekf import DISTURBED, AttitudeEKF, VisionDelay, euler_rates
 from .frames import wrap_angle
 from .imu_drift_node import IMU_QOS
 
@@ -59,12 +62,14 @@ class AttitudeEkfNode(Node):
         mag_dip_tol = np.radians(par('mag_dip_tol_deg', 3.0).value)
         mag_max_rejects = par('mag_max_rejects', 5).value
         sigma_mag_jump = par('sigma_mag_jump_uT', 3.0).value
+        vision_max_rejects = par('vision_max_rejects', 5).value
+        sigma_bias_jump = np.radians(par('sigma_bias_jump_deg', 0.6).value)
         self.mag_every = 1.0 / par('mag_fuse_rate', 10.0).value
         publish_rate = par('publish_rate', 50.0).value
 
         self.ekf = AttitudeEKF(sigma_gyro, sigma_bias_walk, np.diag(self.sigma_vision_ref ** 2),
                                m_ned, sigma_mag, sigma_mag_bias_walk, mag_norm_tol, mag_dip_tol,
-                               mag_max_rejects, sigma_mag_jump)
+                               mag_max_rejects, sigma_mag_jump, vision_max_rejects, sigma_bias_jump)
         self.initialized = False
         self.gyro_only = np.zeros(3)     # [phi, theta, psi] integrated without correction
         self.last_gyro_t = None
@@ -74,6 +79,8 @@ class AttitudeEkfNode(Node):
         self.p0 = None                   # pressure at start-up (ground) [Pa]
         self.altitude = None             # barometric height above start [m]
         self.publish_every = max(1, int(round(250.0 / publish_rate)))   # IMU runs at 250 Hz
+        self.compensate_delay = par('compensate_vision_delay', True).value
+        self.delay = VisionDelay()
         self.n_gyro = 0
 
         # Deep queue: if the node is briefly busy, gyro samples wait instead of
@@ -82,11 +89,13 @@ class AttitudeEkfNode(Node):
         self.create_subscription(Vector3Stamped, 'vision/attitude', self.on_vision, 10)
         self.create_subscription(MagneticField, 'mag/field', self.on_mag, 50)
         self.create_subscription(FluidPressure, 'baro/pressure', self.on_baro, 10)
+        self.create_subscription(Empty, 'gyro_only/reset', self.on_gyro_only_reset, 10)
         self.pub_att = self.create_publisher(Vector3Stamped, 'ekf/attitude', 10)
         self.pub_std = self.create_publisher(Vector3Stamped, 'ekf/attitude_std', 10)
         self.pub_bias = self.create_publisher(Vector3Stamped, 'ekf/bias', 10)
         self.pub_mag_bias = self.create_publisher(Vector3Stamped, 'ekf/mag_bias', 10)
         self.pub_nis = self.create_publisher(Float64, 'ekf/nis', 10)
+        self.pub_delay = self.create_publisher(Float64, 'ekf/vision_delay', 10)
         self.pub_mag_nis = self.create_publisher(Float64, 'ekf/mag_nis', 10)
         self.pub_gyro_only = self.create_publisher(Vector3Stamped, 'gyro_only/attitude', 10)
         self.pub_baro_height = self.create_publisher(Float64, 'baro/height', 10)
@@ -104,6 +113,7 @@ class AttitudeEkfNode(Node):
         w = msg.angular_velocity
         gyro = np.array([w.x, w.y, w.z])
         self.ekf.predict(gyro, dt)
+        self.delay.add(t, self.ekf.tilt_rates, dt)
 
         self.gyro_only += dt * np.array(euler_rates(*self.gyro_only[:2], *gyro))
         self.gyro_only[[0, 2]] = wrap_angle(self.gyro_only[[0, 2]])
@@ -111,6 +121,12 @@ class AttitudeEkfNode(Node):
         self.n_gyro += 1
         if self.n_gyro % self.publish_every == 0:
             self.publish(msg.header)
+
+    def on_gyro_only_reset(self, _msg):
+        """From now on: what would the gyro alone give, starting from our best attitude?"""
+        if self.initialized:
+            self.gyro_only = self.ekf.attitude.copy()
+            self.get_logger().info('gyro-only integration restarted from the EKF attitude')
 
     def on_baro(self, msg):
         if self.p0 is None:
@@ -162,10 +178,18 @@ class AttitudeEkfNode(Node):
                                    'the first turns make the magnetometer bias observable)')
             return
 
-        # NOTE: the image is a few ms older than the latest gyro sample; this
-        # latency is ignored to keep the filter simple.
+        # The image is older than the gyro-propagated state: bring the measurement
+        # to the current time with the attitude change since the image was taken
+        t_image = stamp_to_sec(msg.header.stamp)
+        self.pub_delay.publish(Float64(data=1000.0 * self.delay.delay(t_image)))
+        if self.compensate_delay:
+            y = self.delay.compensate(y, t_image)
+        jumps = self.ekf.bias_jumps
         accepted, nis = self.ekf.update_vision(y)
         self.pub_nis.publish(Float64(data=nis))
+        if self.ekf.bias_jumps > jumps:
+            self.get_logger().warn('vision rejected repeatedly: gyro bias jumped? widening its uncertainty',
+                                   throttle_duration_sec=2)
         if accepted:
             self.rejects = 0
             return

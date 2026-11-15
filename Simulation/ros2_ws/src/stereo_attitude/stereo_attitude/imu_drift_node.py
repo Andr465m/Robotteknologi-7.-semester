@@ -33,10 +33,13 @@ class ImuDriftNode(Node):
         self.bias_step = np.array(self.declare_parameter('bias', [0.01, -0.008, 0.005]).value)
         self.random_walk = self.declare_parameter('bias_random_walk', 0.0002).value
         self.enabled = self.declare_parameter('start_enabled', False).value
+        # Seed of the random walk, restarted at every switch-on: the same drift in every
+        # run (repeatable experiments); negative = a new random walk each time
+        self.seed = self.declare_parameter('seed', 1).value
 
         self.bias = self.bias_step.copy() if self.enabled else np.zeros(3)
         self.last_t = None
-        self.rng = np.random.default_rng()
+        self.rng = self.new_rng()
 
         self.create_subscription(Imu, 'imu/raw', self.on_imu, IMU_QOS)
         self.pub_imu = self.create_publisher(Imu, 'imu/gyro', IMU_QOS)
@@ -45,9 +48,13 @@ class ImuDriftNode(Node):
         self.get_logger().info('IMU drift is OFF. Switch on with: ros2 service call '
                                '/imu_drift/enable std_srvs/srv/SetBool "{data: true}"')
 
+    def new_rng(self):
+        return np.random.default_rng(self.seed if self.seed >= 0 else None)
+
     def on_switch(self, request, response):
         self.enabled = request.data
         self.bias = self.bias_step.copy() if self.enabled else np.zeros(3)
+        self.rng = self.new_rng()
         response.success = True
         response.message = f'IMU drift {"ON" if self.enabled else "OFF"}, bias = {self.bias} rad/s'
         self.get_logger().warn(response.message)

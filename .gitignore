@@ -15,6 +15,9 @@ Simulation/models/stereo_field_ground/materials/textures/ground.png
 Simulation/models/rc_cessna_stereo_scaled/
 Simulation/ros2_ws/src/stereo_attitude/config/plane.yaml
 
+# Personal tokens (DATAFORSYNINGEN_TOKEN for the aau world): never in git
+Simulation/.env
+
 # Map data downloaded by Simulation/scripts/make_terrain.py (~90 MB per site;
 # setup.sh downloads it again when missing)
 Simulation/models/*_terrain/meshes/

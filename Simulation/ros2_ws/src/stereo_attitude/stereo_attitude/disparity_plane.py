@@ -1,8 +1,9 @@
 """Stereo feature matching and roll/pitch from the disparity plane.
 
 Implements Sections 5.1 (ORB / SIFT matching), 5.2.2 (disparity) and
-5.4.3 (disparity-plane fit) of the report. No ROS in here, so it can be
-used and tested on plain images.
+5.4.3 (disparity-plane fit) of the report, with RANSAC (ARP lecture 2,
+"feature selection") against mismatches and features off the ground. No ROS
+in here, so it can be used and tested on plain images.
 
 Image / body axes (cameras look straight down, see Section 5.4.2):
     u : pixel column minus cx  -> points along body y (right)
@@ -90,37 +91,61 @@ class PlaneFit:
     roll: float          # [rad]
     pitch: float         # [rad]
     height: float        # height above the ground plane [m] (needs the baseline)
-    n_used: int          # features used after outlier rejection
-    residual_std: float  # disparity residual [px]
+    n_used: int          # features used after outlier rejection (RANSAC inliers)
+    residual_std: float  # disparity residual of the inliers [px]
 
 
-def fit_disparity_plane(u, v, d, f, baseline=1.0, k_sigma=3.0, n_iter=2):
-    """Fit d = a v + b u + c (eq. 5.48) and turn the plane normal into roll/pitch.
+def ransac_plane(Phi, d, threshold, iterations, rng):
+    """RANSAC (ARP2, "feature selection"): fit the plane exactly through random
+    minimal samples of 3 features and keep the sample most features agree with.
+
+    Mismatches and features off the ground plane (trees, roofs) are outliers;
+    they do not agree with a common plane, the ground features do. Returns the
+    inlier mask, or None if no sample is usable."""
+    n = len(d)
+    idx = rng.integers(0, n, size=(iterations, 3))
+    A, b = Phi[idx], d[idx]
+    # Drop degenerate samples (repeated or collinear features: tiny triangle area)
+    ok = np.abs(np.linalg.det(A)) > 100.0
+    if not ok.any():
+        return None
+    coef = np.linalg.solve(A[ok], b[ok][..., None])[..., 0]          # (k, 3)
+    agree = np.abs(d[None, :] - coef @ Phi.T) < threshold            # (k, n)
+    return agree[np.argmax(agree.sum(axis=1))]
+
+
+def fit_disparity_plane(u, v, d, f, baseline=1.0, threshold=0.5, iterations=100, rng=None):
+    """Fit d = a v + b u + c (eq. 5.49) and turn the plane normal into roll/pitch.
 
     u, v are pixel offsets from the principal point (u right, v forward),
-    d the disparities and f the focal length in pixels.
+    d the disparities and f the focal length in pixels. Outliers are removed
+    with RANSAC (threshold [px] on the disparity residual), then the plane is
+    fitted to the inliers by linear least squares (eq. 5.51).
     """
     u, v, d = np.asarray(u, float), np.asarray(v, float), np.asarray(d, float)
     if len(d) < 3:
         return None
+    rng = np.random.default_rng() if rng is None else rng
 
     Phi = np.column_stack([v, u, np.ones_like(u)])
-    inliers = np.ones(len(d), bool)
-    for _ in range(n_iter + 1):
+    inliers = ransac_plane(Phi, d, threshold, iterations, rng)
+    if inliers is None:
+        return None
+    for _ in range(2):   # refit on all inliers, then re-select them with the refined plane
         if inliers.sum() < 3:
             return None
-        # Linear least squares, eq. 5.50: [a b c] = (Phi^T Phi)^-1 Phi^T d
+        # Linear least squares, eq. 5.51: [a b c] = (Phi^T Phi)^-1 Phi^T d
         coef, *_ = np.linalg.lstsq(Phi[inliers], d[inliers], rcond=None)
         residual = d - Phi @ coef
-        # Robust spread (median absolute deviation) -> drop mismatched features
-        sigma = 1.4826 * np.median(np.abs(residual[inliers]))
-        inliers = np.abs(residual) < max(k_sigma * sigma, 0.2)
+        inliers = np.abs(residual) < threshold
+    if inliers.sum() < 3:
+        return None
 
     a, b, c = coef
-    n = np.array([a, b, c / f])              # = (B/h) * n, eq. 5.49
+    n = np.array([a, b, c / f])              # = (B/h) * n, eq. 5.50
     scale = np.linalg.norm(n)                # = B/h
     n = n / scale
-    roll = math.atan2(n[1], n[2])            # eq. 5.51
+    roll = math.atan2(n[1], n[2])            # eq. 5.52
     pitch = -math.asin(np.clip(n[0], -1, 1))
     return PlaneFit(roll, pitch, baseline / scale, int(inliers.sum()),
                     float(np.std(residual[inliers])))

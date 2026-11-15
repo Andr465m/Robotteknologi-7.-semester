@@ -6,6 +6,7 @@ imu_drift:
     bias: [0.01, -0.008, 0.005]   # gyro bias step [p, q, r] when switched on (0.01 rad/s = 0.57 deg/s)
     bias_random_walk: 0.0002      # bias random walk [rad/s/sqrt(s)]
     start_enabled: false
+    seed: 1                       # the same random walk after every switch-on; -1 = random
 
 mag_iron:
   ros__parameters:
@@ -21,16 +22,24 @@ stereo_vision:
     detector: orb                 # orb (fast, default) or sift (slower, a bit more precise)
     n_features: 1500
     min_features: 30              # N_min: fewer matches -> frame skipped, EKF runs on gyro only
-    baseline: 0.70                # [m], camera y = +-0.35 in model.sdf (only used for the height);
+    ransac_threshold_px: 0.5      # RANSAC: max disparity residual of an inlier [px]
+    ransac_iterations: 100        # RANSAC: random 3-feature samples per frame
+    image_noise: 0.0              # extra Gaussian pixel noise [grey levels] (robustness tests)
+    seed: 1                       # RANSAC samples and image noise (repeatable runs); -1 = random
+    baseline: 0.70                # [m] (only used for the height); the plane's is 0.96 x span (wing tips),
                                   # overridden by config/plane.yaml (scripts/make_plane.py)
 
 attitude_ekf:
   ros__parameters:
     sigma_gyro: 0.002             # gyro noise per sample [rad/s]
     sigma_bias_walk: 0.0005       # gyro bias random walk in the filter [rad/s/sqrt(s)]
-    sigma_vision_deg: [0.3, 0.3]  # std of vision roll/pitch at vision_ref_altitude (from vision_bench)
+    sigma_vision_deg: [0.2, 0.2]  # std of vision roll/pitch at vision_ref_altitude: ORB + RANSAC
+                                  # measures 0.15-0.19 deg in flight below 40 m (vision_bench, monitor)
     vision_ref_altitude: 30.0     # [m]; above it the std grows with the barometric height
     max_consecutive_rejects: 30   # re-initialise the attitude after this many vision rejects
+    vision_max_rejects: 5         # vision rejects in a row -> gyro bias assumed to have jumped
+    sigma_bias_jump_deg: 0.6      # ... and its std is widened by this [deg/s]
+    compensate_vision_delay: true # image age (processing, transport): measurement extrapolation
     # Earth field model (WMM at the launch site), NED [uT]. Gazebo computes the field
     # from the world's latitude/longitude (Zurich) and ignores <magnetic_field> in the
     # world file: measured 21.6 N, 1.0 E, 42.9 D (declination 2.6, inclination 63.3 deg)
@@ -48,3 +57,43 @@ attitude_ekf:
 
 monitor:
   ros__parameters: {}
+
+nav:
+  ros__parameters:
+    track_spacing: 2.0            # [m] between the stored points of a track
+    image_size: 800               # [px] of the top views
+    image_rate: 2.0               # [Hz]
+    zoom_width: 400.0             # [m] width of the view around the plane
+    min_width: 200.0              # [m] smallest width of the whole-flight view
+
+# Pattern sizes, height floor and airspeed gains are for the 1 m plane: the
+# pilot scales them with PLANE_SPAN (heights, radii x s, gains / sqrt(s), / s).
+# Only the flight height setpoint `altitude` and the survey size are absolute.
+pilot:
+  ros__parameters:
+    altitude: 3000.0              # height setpoint above home [m]: Take off climbs to it, Circle, Line
+                                  # and Hold fly at it (Foxglove: /pilot/altitude; fly --altitude)
+    survey_width: 8000.0          # [m] Survey (experiment flights): east-west legs this long, centred
+    survey_spacing: 1000.0        # [m] on home, this far apart: 9 legs = 80 km per round (absolute)
+    max_roll_deg: 45.0            # full stick = this bank (sets PX4 FW_MAN_R_MAX)
+    max_pitch_deg: 25.0           # full stick = this pitch (sets PX4 FW_MAN_P_MAX)
+    pitch_trim_deg: -3.0          # body pitch of level flight at trim airspeed: stick pitch 0 = level
+    stick_roll_rate_deg: 30.0     # Teleop d-pad: how fast the roll setpoint moves [deg/s]
+    stick_pitch_rate_deg: 10.0    # ... the pitch setpoint [deg/s]
+    stick_speed_rate: 2.0         # ... the airspeed setpoint [m/s per s]
+    airspeed_kp: 0.08             # throttle per m/s of airspeed error
+    airspeed_ki: 0.03             # throttle per (m/s * s)
+    throttle_min: 0.05
+    throttle_max: 1.0
+    # /joy (gamepad or Foxglove joystick extension): axis index and sign.
+    # Mode 2 (as an RC transmitter): right stick roll/pitch, left stick yaw/speed.
+    # Check with: ros2 topic echo /joy   (and swap the indices if needed)
+    joy_roll_axis: 2
+    joy_roll_sign: -1.0
+    joy_pitch_axis: 3
+    joy_pitch_sign: -1.0          # stick forward = nose down
+    joy_yaw_axis: 0
+    joy_yaw_sign: -1.0
+    joy_speed_axis: 1
+    joy_speed_sign: 1.0
+    joy_deadzone: 0.05

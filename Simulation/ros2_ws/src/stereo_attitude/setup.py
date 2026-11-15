@@ -18,7 +18,8 @@ setup(
     zip_safe=True,
     maintainer='AAU ROB7 group 761',
     maintainer_email='Andre_vester@yahoo.com',
-    description='GNSS-free attitude estimation (stereo + magnetometer + gyro) for the rc_cessna_stereo',
+    description='GNSS-free attitude estimation (stereo + magnetometer + gyro), dead reckoning and '
+                'attitude flight for the rc_cessna_stereo',
     license='MIT',
     tests_require=['pytest'],
     entry_points={
@@ -29,6 +30,10 @@ setup(
             'attitude_ekf = stereo_attitude.attitude_ekf_node:main',
             'monitor = stereo_attitude.monitor_node:main',
             'vision_bench = stereo_attitude.vision_bench_node:main',
+            'nav = stereo_attitude.nav_node:main',
+            'pilot = stereo_attitude.pilot_node:main',
+            'scenario = stereo_attitude.scenario_node:main',
+            'experiment = stereo_attitude.experiment_node:main',
             'fly = stereo_attitude.fly:main',
         ],
     },

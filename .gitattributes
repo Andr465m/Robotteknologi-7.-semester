@@ -2,3 +2,4 @@
 *.sh text eol=lf
 *.py text eol=lf
 Simulation/airframes/* text eol=lf
+*.cmd text eol=crlf

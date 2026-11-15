@@ -12,6 +12,9 @@ The gyro, the camera and the magnetometer are the only inputs (no GNSS, no
 accelerometer). b_m is observable once the attitude changes (turns): R^T m_N
 rotates with the aircraft, b_m does not. No ROS in here.
 """
+import bisect
+from collections import deque
+
 import numpy as np
 
 from .frames import euler_to_rotmat, wrap_angle
@@ -31,6 +34,25 @@ def euler_rates(phi, theta, p, q, r):
     theta_dot = q * np.cos(phi) - r * np.sin(phi)
     psi_dot = s / np.cos(theta)
     return phi_dot, theta_dot, psi_dot
+
+
+def kinematics_jacobians(x, gyro):
+    """Linearised kinematics at state x and gyro sample: A = d(x_dot)/dx (9 x 9,
+    eq. 5.57 extended with yaw and b_m) and B_u = d(x_dot)/du (9 x 3, gyro noise)."""
+    phi, theta = x[0], x[1]
+    p, q, r = np.asarray(gyro) - x[3:6]
+    sp, cp, ct, st, tt = np.sin(phi), np.cos(phi), np.cos(theta), np.sin(theta), np.tan(theta)
+    s = q * sp + r * cp
+    c = q * cp - r * sp
+    A = np.zeros((N, N))
+    A[0, :6] = [c * tt, s / ct ** 2, 0, -1, -sp * tt, -cp * tt]
+    A[1, :6] = [-s, 0, 0, 0, -cp, sp]
+    A[2, :6] = [c / ct, s * st / ct ** 2, 0, 0, -sp / ct, -cp / ct]
+    Bu = np.zeros((N, 3))
+    Bu[0] = [1, sp * tt, cp * tt]
+    Bu[1] = [0, cp, -sp]
+    Bu[2] = [0, sp / ct, cp / ct]
+    return A, Bu
 
 
 def mag_model(x, m_ned):
@@ -58,10 +80,49 @@ def tilt_heading(m, phi, theta, declination):
     return np.arctan2(-mhy, mhx) + declination
 
 
+class VisionDelay:
+    """Measurement extrapolation for the delay of the vision measurement.
+
+    An image is processed tens of ms after it was taken, while the EKF has been
+    propagated with the gyro up to now. Comparing the old measurement with the
+    current attitude turns every fast roll into an apparent error (60 ms at 50 deg/s
+    = 3 deg) that the NIS gate rejects. The attitude change since the image time,
+    integrated from the bias-corrected gyro alone (no updates), is added instead:
+
+        y' = y + [phi, theta](t_now) - [phi, theta](t_image)
+
+    so the measurement refers to the same time as the state."""
+
+    def __init__(self, horizon=1.0):
+        self.t, self.angles = [], []
+        self.angle = np.zeros(2)
+        self.horizon = horizon
+
+    def add(self, t, tilt_rates, dt):
+        """After each prediction: integrate the roll and pitch rates of the EKF."""
+        self.angle = self.angle + dt * np.asarray(tilt_rates)
+        self.t.append(t)
+        self.angles.append(self.angle)
+        if t - self.t[0] > 2 * self.horizon:          # drop the old half in one go
+            k = bisect.bisect_left(self.t, t - self.horizon)
+            del self.t[:k], self.angles[:k]
+
+    def delay(self, t_image):
+        return self.t[-1] - t_image if self.t else np.nan
+
+    def compensate(self, y, t_image):
+        y = np.asarray(y, float)
+        if not self.t or not self.t[0] <= t_image <= self.t[-1]:
+            return y
+        k = bisect.bisect_left(self.t, t_image)
+        return y + (self.angle - self.angles[k])
+
+
 class AttitudeEKF:
     def __init__(self, sigma_gyro, sigma_bias_walk, R_vision, m_ned, sigma_mag,
                  sigma_mag_bias_walk, mag_norm_tol=0.05, mag_dip_tol=np.radians(3.0),
-                 mag_max_rejects=5, sigma_mag_jump=3.0):
+                 mag_max_rejects=5, sigma_mag_jump=3.0, vision_max_rejects=5,
+                 sigma_bias_jump=0.01):
         self.sigma_gyro = sigma_gyro                    # gyro white noise [rad/s]
         self.sigma_bias_walk = sigma_bias_walk          # gyro bias random walk [rad/s/sqrt(s)]
         self.R_vision = np.asarray(R_vision, float)     # 2x2 vision noise (may be changed per update)
@@ -77,6 +138,16 @@ class AttitudeEKF:
         self.sigma_mag_jump = sigma_mag_jump
         self.mag_rejects = 0
         self.mag_jumps = 0                              # how often that happened
+        # The same for the gyro bias: a sudden change (e.g. a temperature step, or
+        # the drift switch in the sim) makes the attitude run away from the vision
+        # faster than the bias random walk allows, and the NIS gate would then
+        # reject every correct vision update. After vision_max_rejects in a row the
+        # bias std is widened by sigma_bias_jump [rad/s] and the tilt std by the
+        # size of the innovation, so the next update is accepted.
+        self.vision_max_rejects = vision_max_rejects
+        self.sigma_bias_jump = sigma_bias_jump
+        self.vision_rejects = 0
+        self.bias_jumps = 0
 
         self.B = np.linalg.norm(self.m_ned)                            # field strength
         self.inclination = np.arctan2(self.m_ned[2], np.linalg.norm(self.m_ned[:2]))
@@ -84,6 +155,7 @@ class AttitudeEKF:
         self.H_vision = np.hstack([np.eye(2), np.zeros((2, N - 2))])
         self.x = np.zeros(N)
         self.P = np.eye(N)
+        self.tilt_rates = (0.0, 0.0)
 
     # ------------------------------------------------------------------ start
     def initialize(self, phi, theta, y_mag, mag_bias0, sigma_mag_bias0, sigma_bias0=0.02):
@@ -135,31 +207,21 @@ class AttitudeEKF:
     # ------------------------------------------------------------- predict
     def predict(self, gyro, dt):
         """Prediction step driven by one gyro sample."""
-        phi, theta = self.x[0], self.x[1]
-        p, q, r = np.asarray(gyro) - self.x[3:6]
-        sp, cp, ct, st, tt = np.sin(phi), np.cos(phi), np.cos(theta), np.sin(theta), np.tan(theta)
-        s = q * sp + r * cp
-        c = q * cp - r * sp
+        # Jacobians at the prior state (eq. 5.57, extended with yaw and b_m)
+        A, Bu = kinematics_jacobians(self.x, gyro)
+        F = np.eye(N) + dt * A       # forward Euler: F = I + dt A
 
         # Mean: forward-Euler integration of the kinematics (biases are constant)
+        phi, theta = self.x[0], self.x[1]
+        p, q, r = np.asarray(gyro) - self.x[3:6]
         phi_dot, theta_dot, psi_dot = euler_rates(phi, theta, p, q, r)
+        self.tilt_rates = (phi_dot, theta_dot)        # for VisionDelay
         self.x[0] = wrap_angle(phi + dt * phi_dot)
         self.x[1] = theta + dt * theta_dot
         self.x[2] = wrap_angle(self.x[2] + dt * psi_dot)
 
-        # Jacobian d(x_dot)/dx
-        A = np.zeros((N, N))
-        A[0, :6] = [c * tt, s / ct ** 2, 0, -1, -sp * tt, -cp * tt]
-        A[1, :6] = [-s, 0, 0, 0, -cp, sp]
-        A[2, :6] = [c / ct, s * st / ct ** 2, 0, 0, -sp / ct, -cp / ct]
-        F = np.eye(N) + dt * A
-
-        # Gyro noise enters through d(x_dot)/du; both biases are random walks
-        Fu = np.zeros((N, 3))
-        Fu[0] = [1, sp * tt, cp * tt]
-        Fu[1] = [0, cp, -sp]
-        Fu[2] = [0, sp / ct, cp / ct]
-        Fu *= dt
+        # Gyro noise enters through F_u = dt d(x_dot)/du (eq. 5.58); both biases are random walks
+        Fu = dt * Bu
         Q = self.sigma_gyro ** 2 * Fu @ Fu.T
         Q[3:6, 3:6] += np.eye(3) * self.sigma_bias_walk ** 2 * dt
         Q[6:9, 6:9] += np.eye(3) * self.sigma_mag_bias_walk ** 2 * dt
@@ -171,7 +233,14 @@ class AttitudeEKF:
         """Roll/pitch update from the plane fit. Returns (accepted, nis)."""
         R = self.R_vision if R is None else R
         nu = wrap_angle(np.asarray(y) - self.x[:2])
-        return self._update(nu, self.H_vision, R, CHI2_2DOF_99)
+        accepted, nis = self._update(nu, self.H_vision, R, CHI2_2DOF_99)
+        self.vision_rejects = 0 if accepted else self.vision_rejects + 1
+        if self.vision_rejects >= self.vision_max_rejects:
+            self.P[3:6, 3:6] += self.sigma_bias_jump ** 2 * np.eye(3)
+            self.P[:2, :2] += np.diag(nu ** 2)
+            self.vision_rejects = 0
+            self.bias_jumps += 1
+        return accepted, nis
 
     def update_mag(self, y):
         """3-D field update. Returns (ACCEPTED | REJECTED | DISTURBED, nis)."""

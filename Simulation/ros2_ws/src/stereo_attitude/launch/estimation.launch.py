@@ -1,10 +1,11 @@
-"""The estimation stack (Figure 5.2), GNSS-free:
+"""The estimation stack (Figure 5.10), GNSS-free:
 
     imu_drift  -> attitude_ekf <- stereo_vision
     mag_iron   ->      |       <- barometer (bridge)
                     monitor  (ground truth, errors, CSV log)
+                    nav      (dead reckoning with each estimate, 2-D top view)
 
-Needs the bridge (bridge.launch.py, started by scripts/start.sh).
+Needs the bridge (bridge.launch.py). sim.launch.py starts both.
 """
 import os
 
@@ -35,4 +36,5 @@ def generate_launch_description():
         node('stereo_vision'),
         node('attitude_ekf'),
         node('monitor', [{'log_dir': log_dir}]),
+        node('nav', [{'log_dir': log_dir}]),
     ])
