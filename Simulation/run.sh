@@ -46,9 +46,13 @@ TTY=(-i); [ -t 0 ] && TTY=(-it)      # -t only with a terminal (scripts, pipes)
 stop_bag() {
   running && docker exec $CONTAINER pkill -TERM -f "ros2 bag record" > /dev/null 2>&1 && sleep 5 || true
 }
+# ROS processes started with docker exec use UDP only: Fast DDS' shared-memory
+# transport cannot lock its port next to the running launch ("RTPS_TRANSPORT_SHM
+# Error ... open_and_lock_file failed"), falls back to UDP anyway and only prints that
+DDS_UDP=(-e FASTDDS_BUILTIN_TRANSPORTS=UDPv4)
 in_container() {
   running || die "the simulation is not running (start it with ./run.sh)"
-  docker exec "${TTY[@]}" $CONTAINER bash -ic "$*"
+  docker exec "${TTY[@]}" "${DDS_UDP[@]}" $CONTAINER bash -ic "$*"
 }
 
 docker info > /dev/null 2>&1 || {
@@ -180,7 +184,7 @@ run_experiments() {
           die "the simulation stopped while starting: Simulation/$dir/console.log"
         fi
       done
-      docker exec $CONTAINER bash -c "source /opt/ros/jazzy/setup.bash; source /opt/ros_ws/install/setup.bash
+      docker exec "${DDS_UDP[@]}" $CONTAINER bash -c "source /opt/ros/jazzy/setup.bash; source /opt/ros_ws/install/setup.bash
         source /workspace/Simulation/ros2_ws/install/setup.bash
         ros2 run stereo_attitude experiment --altitude $alt ${EXP_ARGS[*]}" 2>&1 | tee "$dir/experiment.log"
       status=${PIPESTATUS[0]}

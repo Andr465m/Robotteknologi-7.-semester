@@ -141,7 +141,7 @@
       <world_frame_orientation>ENU</world_frame_orientation>
       <latitude_deg>48.285</latitude_deg>
       <longitude_deg>37.12</longitude_deg>
-      <elevation>193.49</elevation>
+      <elevation>193.50</elevation>
     </spherical_coordinates>
   </world>
 </sdf>

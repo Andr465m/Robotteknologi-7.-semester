@@ -28,7 +28,7 @@ from rclpy.node import Node
 from sensor_msgs.msg import FluidPressure, Imu, MagneticField
 from std_msgs.msg import Empty, Float64
 
-from .attitude_ekf import DISTURBED, AttitudeEKF, VisionDelay, euler_rates
+from .attitude_ekf import DISTURBED, AttitudeEKF, VisionConsistency, VisionDelay, euler_rates
 from .frames import wrap_angle
 from .imu_drift_node import IMU_QOS
 
@@ -82,6 +82,14 @@ class AttitudeEkfNode(Node):
         self.compensate_delay = par('compensate_vision_delay', True).value
         self.delay = VisionDelay()
         self.n_gyro = 0
+        # Vision self-consistency (VisionConsistency): n frames in a row must agree
+        # (after the gyro rotation between them) before they start or restart the
+        # filter (with fuse_consistent_only also before they update it). Tolerance: consistency_tol_deg + 3 sigma of the
+        # difference of two frames at the current height.
+        self.consistency = VisionConsistency(par('consistency_frames', 3).value,
+                                             max_gap=par('consistency_max_gap', 1.0).value)
+        self.consistency_tol = np.radians(par('consistency_tol_deg', 2.0).value)
+        self.fuse_consistent_only = par('fuse_consistent_only', False).value
 
         # Deep queue: if the node is briefly busy, gyro samples wait instead of
         # being dropped (a dropped sample is rotation lost from the integration)
@@ -105,13 +113,16 @@ class AttitudeEkfNode(Node):
         t = stamp_to_sec(msg.header.stamp)
         dt = 0.0 if self.last_gyro_t is None else t - self.last_gyro_t
         self.last_gyro_t = t
-        if not self.initialized or not 0.0 < dt < 0.5:
+        if not 0.0 < dt < 0.5:
+            return
+        w = msg.angular_velocity
+        gyro = np.array([w.x, w.y, w.z])
+        self.consistency.add_gyro(t, gyro, dt)       # runs before the start, too
+        if not self.initialized:
             return
         if dt > 0.05:
             self.get_logger().warn(f'gyro gap of {dt:.2f} s', throttle_duration_sec=2)
 
-        w = msg.angular_velocity
-        gyro = np.array([w.x, w.y, w.z])
         self.ekf.predict(gyro, dt)
         self.delay.add(t, self.ekf.tilt_rates, dt)
 
@@ -164,10 +175,18 @@ class AttitudeEkfNode(Node):
 
     def on_vision(self, msg):
         y = np.array([msg.vector.x, msg.vector.y])
+        t_image = stamp_to_sec(msg.header.stamp)
         self.ekf.R_vision = self.vision_noise()
+        sigma = np.sqrt(np.max(np.diag(self.ekf.R_vision)))
+        consistent = self.consistency.add_frame(t_image, y, self.consistency_tol + 3 * np.sqrt(2) * sigma)
         if not self.initialized:
             if self.last_mag is None:
                 self.get_logger().warn('vision is up, waiting for the magnetometer', throttle_duration_sec=5)
+                return
+            if not consistent:
+                self.get_logger().info(f'vision frame {self.consistency.count} of '
+                                       f'{self.consistency.n_frames} that agree: waiting to initialise',
+                                       throttle_duration_sec=2)
                 return
             self.ekf.initialize(*y, self.last_mag, self.mag_bias0, self.sigma_mag_bias0)
             self.gyro_only = self.ekf.attitude.copy()
@@ -178,14 +197,20 @@ class AttitudeEkfNode(Node):
                                    'the first turns make the magnetometer bias observable)')
             return
 
+        if self.fuse_consistent_only and not consistent:
+            # A lone frame (after a gap) or one that disagrees with the frames
+            # before it: likely an outlier, and the gate cannot always tell
+            self.get_logger().warn('vision frame does not agree with the frames before it: skipped',
+                                   throttle_duration_sec=2)
+            return
+
         # The image is older than the gyro-propagated state: bring the measurement
         # to the current time with the attitude change since the image was taken
-        t_image = stamp_to_sec(msg.header.stamp)
         self.pub_delay.publish(Float64(data=1000.0 * self.delay.delay(t_image)))
         if self.compensate_delay:
             y = self.delay.compensate(y, t_image)
         jumps = self.ekf.bias_jumps
-        accepted, nis = self.ekf.update_vision(y)
+        accepted, nis = self.ekf.update_vision(y, consistent=consistent)
         self.pub_nis.publish(Float64(data=nis))
         if self.ekf.bias_jumps > jumps:
             self.get_logger().warn('vision rejected repeatedly: gyro bias jumped? widening its uncertainty',
@@ -195,12 +220,14 @@ class AttitudeEkfNode(Node):
             return
         self.rejects += 1
         self.get_logger().warn(f'vision update rejected (NIS {nis:.1f})', throttle_duration_sec=2)
-        if self.rejects >= self.max_rejects:
-            # The filter has lost track of the vision measurement for too long; restart
-            # roll/pitch from vision (yaw and the biases are kept)
+        if self.rejects >= self.max_rejects and consistent:
+            # The filter has lost track of a vision that agrees with itself for too
+            # long: restart roll/pitch from vision (yaw and the biases are kept, the
+            # gyro bias std is widened). Never from a frame the others disagree with.
             self.ekf.reset_tilt(*y)
             self.rejects = 0
-            self.get_logger().error('too many rejected updates, re-initialised roll/pitch from vision')
+            self.get_logger().error('too many rejected updates, re-initialised roll/pitch from vision '
+                                    '(gyro bias uncertainty widened)')
 
     def publish(self, header):
         for pub, values in [(self.pub_att, self.ekf.attitude),

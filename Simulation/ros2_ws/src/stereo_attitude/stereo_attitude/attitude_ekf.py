@@ -118,6 +118,62 @@ class VisionDelay:
         return y + (self.angle - self.angles[k])
 
 
+class VisionConsistency:
+    """Does the vision agree with itself? Independent of the EKF state.
+
+    A single plane fit can be far off (few features over a featureless field,
+    disparities near the search limit just after take-off: 18 deg off in the
+    flights) while the NIS gate cannot tell a bad frame from a bad filter state.
+    Here every frame is compared with the previous one, carried forward to its
+    image time with the raw gyro (no EKF, no bias estimate: over <= max_gap s the
+    gyro bias moves it by well under a degree). n_frames frames in a row that
+    agree within the tolerance are "consistent": only those may start or restart
+    the filter (and count towards the bias-jump widening). An outlier breaks the
+    run (and starts a new one), and so does a long gap."""
+
+    def __init__(self, n_frames=3, tol=np.radians(2.0), max_gap=1.0, horizon=2.0):
+        self.n_frames, self.tol, self.max_gap, self.horizon = n_frames, tol, max_gap, horizon
+        self.tilt = np.zeros(2)          # gyro-integrated roll/pitch, anchored to the last frame
+        self.t, self.tilts = [], []
+        self.t_last = -np.inf            # image time of the last frame
+        self.count = 0                   # frames in a row that agree
+
+    def add_gyro(self, t, gyro, dt):
+        phi_dot, theta_dot, _ = euler_rates(*self.tilt, *gyro)
+        self.tilt = self.tilt + dt * np.array([phi_dot, theta_dot])
+        self.t.append(t)
+        self.tilts.append(self.tilt)
+        if t - self.t[0] > 2 * self.horizon:          # drop the old half in one go
+            k = bisect.bisect_left(self.t, t - self.horizon)
+            del self.t[:k], self.tilts[:k]
+
+    def _at(self, t_image):
+        if not self.t or t_image > self.t[-1]:
+            return self.tilt
+        return self.tilts[max(0, bisect.bisect_left(self.t, t_image))]
+
+    def add_frame(self, t_image, y, tol=None):
+        """Feed one vision frame [roll, pitch] taken at t_image. Returns True if it
+        and the n_frames - 1 frames before it agree."""
+        y = np.asarray(y, float)
+        tol = self.tol if tol is None else tol
+        predicted = self._at(t_image)
+        shift = wrap_angle(y - predicted)
+        if t_image - self.t_last <= self.max_gap and np.all(np.abs(shift) <= tol):
+            self.count += 1
+        else:
+            self.count = 1
+        self.t_last = t_image
+        # Re-anchor: from now on carry this frame forward instead
+        self.tilt = self.tilt + shift
+        self.tilts = [a + shift for a in self.tilts]
+        return self.consistent
+
+    @property
+    def consistent(self):
+        return self.count >= self.n_frames
+
+
 class AttitudeEKF:
     def __init__(self, sigma_gyro, sigma_bias_walk, R_vision, m_ned, sigma_mag,
                  sigma_mag_bias_walk, mag_norm_tol=0.05, mag_dip_tol=np.radians(3.0),
@@ -197,12 +253,16 @@ class AttitudeEKF:
         self.P[2, 6:9] = self.P[6:9, 2] = -J_m @ P_bb
 
     def reset_tilt(self, phi, theta):
-        """Restart roll/pitch from vision (after losing the vision lock). Yaw and both
-        biases keep their estimates and covariances: re-deriving yaw here would lose
-        the yaw <-> b_m correlation and make yaw look better known than it is."""
+        """Restart roll/pitch from vision (after losing the vision lock). Yaw and the
+        magnetometer bias keep their estimates and covariances: re-deriving yaw here
+        would lose the yaw <-> b_m correlation and make yaw look better known than it
+        is. The gyro bias keeps its estimate, but losing the lock usually means that
+        estimate is wrong (it is what made the tilt run away), so its std is widened
+        by sigma_bias_jump: otherwise the old bias drives the tilt off again."""
         self.x[:2] = phi, theta
         self.P[:2, :] = self.P[:, :2] = 0.0
         self.P[:2, :2] = self.R_vision
+        self.P[3:6, 3:6] += self.sigma_bias_jump ** 2 * np.eye(3)
 
     # ------------------------------------------------------------- predict
     def predict(self, gyro, dt):
@@ -229,12 +289,20 @@ class AttitudeEKF:
         self.P = F @ self.P @ F.T + Q
 
     # -------------------------------------------------------------- updates
-    def update_vision(self, y, R=None):
-        """Roll/pitch update from the plane fit. Returns (accepted, nis)."""
+    def update_vision(self, y, R=None, consistent=True):
+        """Roll/pitch update from the plane fit. Returns (accepted, nis).
+
+        consistent: the frame agrees with the frames before it (VisionConsistency).
+        Only rejections of consistent frames count towards the bias-jump widening:
+        widening the tilt std by the innovation of an outlier would let the next
+        outlier through, and that one then corrupts the gyro bias."""
         R = self.R_vision if R is None else R
         nu = wrap_angle(np.asarray(y) - self.x[:2])
         accepted, nis = self._update(nu, self.H_vision, R, CHI2_2DOF_99)
-        self.vision_rejects = 0 if accepted else self.vision_rejects + 1
+        if accepted:
+            self.vision_rejects = 0
+        elif consistent:
+            self.vision_rejects += 1
         if self.vision_rejects >= self.vision_max_rejects:
             self.P[3:6, 3:6] += self.sigma_bias_jump ** 2 * np.eye(3)
             self.P[:2, :2] += np.diag(nu ** 2)

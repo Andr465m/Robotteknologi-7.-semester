@@ -3,8 +3,8 @@ import math
 
 import numpy as np
 
-from stereo_attitude.attitude_ekf import (AttitudeEKF, VisionDelay, euler_rates, kinematics_jacobians,
-                                          mag_model)
+from stereo_attitude.attitude_ekf import (AttitudeEKF, VisionConsistency, VisionDelay, euler_rates,
+                                          kinematics_jacobians, mag_model)
 from stereo_attitude.disparity_plane import fit_disparity_plane
 from stereo_attitude.frames import (euler_to_gz_quat, euler_to_rotmat, flu_to_frd,
                                     gz_quat_to_euler, wrap_angle)
@@ -222,3 +222,40 @@ def test_vision_delay_brings_the_measurement_to_now():
     y = delay.compensate([roll_then, 0.0], t_image)
     assert abs(y[0] - roll_now) < math.radians(0.3)
     assert np.allclose(delay.compensate([0.1, 0.2], t[-1] + 1.0), [0.1, 0.2])   # outside: unchanged
+
+
+def feed_consistency(frames, rate_deg=(0.0, -1.0), dt=1 / 250, lag=0.15):
+    """Constant body pitch-down rate; frames = [(t_image, [roll, pitch] or None for the
+    truth)]. Returns the consistency flag of every frame."""
+    check, rate, t, out = VisionConsistency(), np.radians(rate_deg), 0.0, []
+    for t_image, y in frames:
+        while t < t_image + lag:                        # gyro up to when the frame arrives
+            t += dt
+            check.add_gyro(t, [rate[0], rate[1], 0.0], dt)
+        truth = np.radians([0.0, 14.0]) + rate * t_image
+        out.append(check.add_frame(t_image, truth if y is None else np.radians(y)))
+    return out
+
+
+def test_vision_consistency_skips_a_bad_first_frame():
+    """The stereo_field flight: the first fix after take-off was 18 deg off in pitch.
+    It never starts the filter; three good frames in a row do."""
+    frames = [(0.0, [-0.3, -4.5])] + [(0.1 * k, None) for k in range(1, 5)]
+    assert feed_consistency(frames) == [False, False, False, True, True]
+
+
+def test_vision_consistency_outlier_and_gap_break_the_run():
+    good = [(0.2 * k, None) for k in range(4)]
+    out = feed_consistency(good + [(0.8, [30.0, 9.0])] + [(0.2 * k, None) for k in range(5, 8)])
+    assert out == [False, False, True, True, False, False, False, True]
+    out = feed_consistency(good + [(3.0, None), (3.2, None), (3.4, None)])   # 2.4 s gap
+    assert out == [False, False, True, True, False, False, True]
+
+
+def test_reset_tilt_widens_the_gyro_bias_uncertainty():
+    ekf = AttitudeEKF(0.002, 0.0005, np.diag([math.radians(0.3) ** 2] * 2), M_NED, 0.5, 0.1,
+                      sigma_bias_jump=math.radians(0.6))
+    ekf.initialize(0.1, 0.05, M_NED, np.zeros(3), 1.0)
+    before = np.diag(ekf.P)[3:6].copy()
+    ekf.reset_tilt(0.2, 0.0)
+    assert np.allclose(np.diag(ekf.P)[3:6], before + math.radians(0.6) ** 2)

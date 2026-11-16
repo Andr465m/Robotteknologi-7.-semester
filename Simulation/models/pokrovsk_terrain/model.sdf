@@ -15,9 +15,9 @@
         </geometry>
       </collision>
       <!-- 36 tiles of 2000 m (12000 m square, 10.0 m mesh grid,
-           1.0 m/px photo); "surround": 40000 m coarse photo below them -->
+           0.5 m/px photo); "surround": 40000 m coarse photo below them -->
       <visual name="surround">
-        <pose>0 0 -45.882 0 0 0</pose>
+        <pose>0 0 -45.881 0 0 0</pose>
         <geometry>
           <mesh>
             <uri>model://pokrovsk_terrain/meshes/surround.glb</uri>
