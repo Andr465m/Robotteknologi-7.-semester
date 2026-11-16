@@ -37,6 +37,12 @@ attitude_ekf:
                                   # measures 0.15-0.19 deg in flight below 40 m (vision_bench, monitor)
     vision_ref_altitude: 30.0     # [m]; above it the std grows with the barometric height
     max_consecutive_rejects: 30   # re-initialise the attitude after this many vision rejects
+    consistency_frames: 3         # vision frames in a row that must agree (after the gyro rotation
+                                  # between them) to start, restart or update the filter
+    consistency_tol_deg: 2.0      # ... within this + 3 sigma of the vision at the current height
+    consistency_max_gap: 1.0      # [s] a longer gap between frames starts a new run
+    fuse_consistent_only: false   # true: fuse only those frames, too (replay of the 1000 m logs:
+                                  # no better than the NIS gate alone, and slower after gaps)
     vision_max_rejects: 5         # vision rejects in a row -> gyro bias assumed to have jumped
     sigma_bias_jump_deg: 0.6      # ... and its std is widened by this [deg/s]
     compensate_vision_delay: true # image age (processing, transport): measurement extrapolation
