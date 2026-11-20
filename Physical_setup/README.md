@@ -83,8 +83,16 @@ initial sweep:
 ```bash
 cd ~/Robotteknologi-7.-semester/Physical_setup
 source .venv/bin/activate
-python3 main.py --sweep 5 --cycles 1 --speed 5 --dwell 1
+python3 main.py --sweep 20 --cycles 2 --dwell 1
 ```
+
+| Argument | Description |
+|---|---|
+| `--sweep 30` | Sweeps between -30° and +30°. |
+| `--cycles 1` | Performs one complete sweep cycle (forward and backward). |
+| `--dwell 1` | Waits 1 second at each endpoint before reversing direction. |
+| `--speed 5` | Originally intended to specify angular speed in degrees/s. Currently unused; motor speed is fixed in `stepper.py`. |
+
 
 `main.py` also initializes both cameras and records a run under `data/`. It
 starts at the current physical position, which `home()` treats as 0 degrees
