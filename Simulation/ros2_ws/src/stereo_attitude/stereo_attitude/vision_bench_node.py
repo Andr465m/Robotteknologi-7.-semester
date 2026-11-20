@@ -1,15 +1,6 @@
-"""Monte Carlo test of the stereo attitude (Section 5.4.7).
-
-Runs against worlds/vision_bench.sdf: the static stereo rig is teleported to
-random positions and attitudes over the landscape, and the roll/pitch from
-/vision/attitude is compared with the commanded attitude. The result is the
-measurement noise R of the EKF:  R = diag(var(phi_vis - phi), var(theta_vis - theta)).
-
-    ros2 run stereo_attitude vision_bench --ros-args -p samples:=200
-
-The altitude is drawn uniformly from altitude_range, so the log also gives the
-error as a function of height (the usable altitude range), and /vision/quality
-gives the inliers, the disparity residual and the processing time per frame.
+"""Vision Monte Carlo (report 5.4.7) in worlds/vision_bench.sdf: the static stereo rig is put
+at random poses and heights, and /vision/attitude is compared with the commanded attitude.
+Writes bench_*.csv; R = diag(var(roll error), var(pitch error)).
 """
 import csv
 import math
@@ -35,8 +26,8 @@ class VisionBenchNode(Node):
         self.max_pitch = math.radians(self.declare_parameter('max_pitch_deg', 15.0).value)
         self.alt_range = (self.declare_parameter('min_altitude', 20.0).value,
                           self.declare_parameter('max_altitude', 50.0).value)
-        self.tag = self.declare_parameter('tag', '').value      # e.g. orb / sift, in the file name
-        self.settle_time = self.declare_parameter('settle_time', 0.5).value   # wall-clock [s]
+        self.tag = self.declare_parameter('tag', '').value                 # in the file name
+        self.settle_time = self.declare_parameter('settle_time', 0.5).value   # wall clock [s]
         log_dir = os.path.expanduser(self.declare_parameter('log_dir', '~/stereo_attitude_logs').value)
         os.makedirs(log_dir, exist_ok=True)
         name = time.strftime('bench_%Y%m%d_%H%M%S') + (f'_{self.tag}' if self.tag else '')
@@ -74,12 +65,10 @@ class VisionBenchNode(Node):
             self.quality.pop(next(iter(self.quality)))
 
     def on_vision(self, msg):
-        # Ignore images that may have been rendered before the rig moved
         if self.truth is None or time.monotonic() - self.set_time < self.settle_time:
             return
         roll, pitch, z = self.truth
         err = wrap_angle(np.array([msg.vector.x - roll, msg.vector.y - pitch]))
-        # the quality message is published right after the attitude (same stamp)
         quality = self.quality.get((msg.header.stamp.sec, msg.header.stamp.nanosec), (np.nan,) * 3)
         self.rows.append([roll, pitch, z, msg.vector.x, msg.vector.y, msg.vector.z, *err, *quality])
         n = len(self.rows)
@@ -91,7 +80,6 @@ class VisionBenchNode(Node):
             self.next_pose()
 
     def check_timeout(self):
-        # No (good enough) vision measurement for this pose -> try another one
         if self.truth is not None and time.monotonic() - self.set_time > 5.0:
             self.get_logger().warn('no vision measurement for this pose, skipping it')
             self.next_pose()

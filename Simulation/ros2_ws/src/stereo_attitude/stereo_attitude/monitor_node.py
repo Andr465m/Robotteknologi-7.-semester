@@ -1,14 +1,7 @@
-"""Compares every estimate with the Gazebo ground truth.
+"""Compares the estimates with the Gazebo ground truth: a status line per second and
+one CSV row per EKF output (run_*.csv, read by scripts/evaluate.py).
 
-Prints a status line every second, writes a CSV log (plot it with
-scripts/evaluate.py) and keeps statistics of the vision error, from which
-it suggests R for the EKF (Section 5.4.7).
-
-    sub  /ground_truth/odom   nav_msgs/Odometry (Gazebo, ENU/FLU)
-    sub  /vision/attitude, /vision/quality, /ekf/attitude, /ekf/attitude_std,
-         /gyro_only/attitude, /ekf/bias, /imu_drift/bias, /ekf/mag_bias, /mag_iron/offset,
-         /motor/throttle, /ekf/nis, /ekf/mag_nis, /ekf/vision_delay, /baro/height, /pilot/setpoint
-    pub  /ground_truth/attitude  geometry_msgs/Vector3Stamped  x=roll, y=pitch, z=yaw [rad]
+    pub /ground_truth/attitude (x roll, y pitch, z yaw [rad])
 """
 import csv
 import math
@@ -33,11 +26,8 @@ COLUMNS = ['t', 'drift_on', 'iron_on', 'throttle',
            'gyro_roll', 'gyro_pitch', 'gyro_yaw',
            'true_bp', 'true_bq', 'true_br', 'ekf_bp', 'ekf_bq', 'ekf_br',
            'true_bmx', 'true_bmy', 'true_bmz', 'ekf_bmx', 'ekf_bmy', 'ekf_bmz',
-           # absolute sim time (to merge with the nav / phase logs), heights, vision quality
-           # and NIS (only in the row where they arrived), the pilot's attitude setpoint
            'stamp', 'true_height', 'baro_height', 'vis_inliers', 'vis_residual_px', 'vis_ms',
            'nis_vision', 'nis_mag', 'roll_sp', 'pitch_sp', 'vis_delay_ms',
-           # ground truth at the image time (the vision columns refer to it, not to the row's time)
            'vis_true_roll', 'vis_true_pitch']
 
 
@@ -59,7 +49,7 @@ class MonitorNode(Node):
         self.csv = csv.writer(self.file)
         self.csv.writerow(COLUMNS)
 
-        self.truth_history = deque(maxlen=150)   # (stamp, euler), 3 s at 50 Hz
+        self.truth_history = deque(maxlen=150)   # (stamp, euler), 3 s
         self.truth = self.vision = self.ekf = self.gyro = None
         self.ekf_std = NAN3
         self.true_bias = self.ekf_bias = (0.0, 0.0, 0.0)
@@ -111,8 +101,7 @@ class MonitorNode(Node):
         self.pub_truth.publish(out)
 
     def truth_at(self, t):
-        """Ground truth at stamp t, interpolated between the 50 Hz samples, so that the
-        pipeline's latency does not show up as an estimation error in fast manoeuvres."""
+        """Ground truth interpolated at stamp t (latency must not count as error)."""
         if not self.truth_history:
             return None
         h = self.truth_history
@@ -131,14 +120,14 @@ class MonitorNode(Node):
             self.vision_errors.append(wrap_angle(np.array(self.vision[:2]) - truth[:2]))
 
     def on_ekf(self, msg):
-        """Write one CSV row per EKF output (50 Hz)."""
+        """One CSV row per EKF output; vision, quality and NIS only in the row they arrived in."""
         self.ekf = vec(msg)
         t = stamp_to_sec(msg.header.stamp)
         self.truth = self.truth_at(t)
         if self.truth is None:
             return
         self.t0 = t if self.t0 is None else self.t0
-        vis = self.new_vision or NAN3   # vision only in the row where it arrived
+        vis = self.new_vision or NAN3
         quality = self.new_quality or NAN3
         self.new_vision = self.new_quality = None
         nis = self.nis['vision'], self.nis['mag']
@@ -162,9 +151,7 @@ class MonitorNode(Node):
 
     def print_status(self):
         if self.truth is None:
-            self.get_logger().info('waiting for ground truth and the EKF (it starts once '
-                                   'the cameras see the ground, i.e. after take-off)...',
-                                   throttle_duration_sec=10)
+            self.get_logger().info('waiting for ground truth and the EKF', throttle_duration_sec=10)
             return
         self.file.flush()
         deg = math.degrees

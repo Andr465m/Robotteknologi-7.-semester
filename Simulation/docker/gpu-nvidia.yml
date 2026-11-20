@@ -1,7 +1,4 @@
-# Linux with an NVIDIA GPU and the proprietary driver: needs the NVIDIA
-# Container Toolkit on the host (nvidia-ctk). It mounts the driver's OpenGL/EGL
-# libraries into the container ("graphics" capability).
-# run.sh uses this file when nvidia-smi and nvidia-ctk work.
+# Linux, NVIDIA GPU: needs the NVIDIA Container Toolkit on the host
 services:
   px4:
     deploy:
@@ -14,6 +11,5 @@ services:
     environment:
       - NVIDIA_VISIBLE_DEVICES=all
       - NVIDIA_DRIVER_CAPABILITIES=all
-      # Hybrid laptops: render on the NVIDIA GPU
       - __NV_PRIME_RENDER_OFFLOAD=1
       - __GLX_VENDOR_LIBRARY_NAME=nvidia

@@ -1,24 +1,14 @@
-"""Scripted evaluation flight: the data for the report's Systematic Evaluation.
+"""Scripted evaluation flight (phases A-F), phase times in phases_*.csv.
 
-    ros2 run stereo_attitude scenario                # all phases (~15 min of sim time at s = 1)
-    ros2 run stereo_attitude scenario --only D,E     # some of them
+    ros2 run stereo_attitude scenario [--only D,E]
 
-Flies with the pilot node, switches the IMU drift, the iron offset and the camera,
-restarts the dead-reckoning tracks and writes the phase times (sim time) to
-logs/phases_<date>_<time>.csv. scripts/evaluate.py turns the logs into tables
-and figures.
-
-  A baseline      circle, IMU drift off (iron offset on, as at start)            90 s
-  B drift_circle  IMU drift on, circle                                          120 s
-  C drift_line    straight legs east-west with 180 deg turns at the ends        180 s
-  D attitude      attitude flight with a scripted stick: level, bank +20 / -30 deg,
-                  pitch +5 / -3 deg relative to level flight (at the cruise height;
-                  a slow height correction is added, as a pilot would)          110 s
-  E outage        camera off for 30 s in a 15 deg bank, then on for 30 s         60 s
-  F climb         circle at 0.5x and 1.5x the cruise height (the vision noise grows
-                  with height; the throttle step moves the motor part of b_m), then
-                  back; each height is held 60 s once reached          climb time + 180 s
-Durations scale with sqrt(PLANE_SPAN), like all time constants of the plane.
+  A baseline      circle, drift off                         90 s
+  B drift_circle  drift on, circle                         120 s
+  C drift_line    straight east-west legs                  180 s
+  D attitude      scripted stick: bank +20/-30, pitch +5/-3 deg
+  E outage        camera off for 30 s in a 15 deg bank
+  F climb         circle at 0.5x, 1.5x and 1x the cruise height, 60 s each
+Durations scale with sqrt(PLANE_SPAN).
 """
 import argparse
 import csv
@@ -44,9 +34,9 @@ class Scenario(Node):
     def __init__(self, log_dir, name='scenario'):
         super().__init__(name, parameter_overrides=[Parameter('use_sim_time', value=True)])
         self.s = float(os.environ.get('PLANE_SPAN') or 4.8)
-        self.alt0 = 3000.0               # cruise height: the pilot's default setpoint (params.yaml)
+        self.alt0 = 3000.0               # cruise height (pilot default)
         self.height = math.nan
-        self.h_ref = self.alt0           # height the scripted pilot keeps in attitude flight
+        self.h_ref = self.alt0           # held by the scripted stick in phase D
         self.ekf_up = False
         self.create_subscription(Vector3Stamped, 'pilot/airspeed',
                                  lambda m: setattr(self, 'height', m.vector.z), 10)
@@ -59,12 +49,11 @@ class Scenario(Node):
         self.csv = csv.writer(self.file)
         self.csv.writerow(['phase', 'name', 't_start', 't_end'])
 
-    # ------------------------------------------------------------ helpers
     def now(self):
         return self.get_clock().now().nanoseconds * 1e-9
 
     def wait(self, seconds):
-        """Wait `seconds` of sim time (x sqrt(s): the plane's own time scale)."""
+        """Sim time x sqrt(span): the plane's own time scale."""
         end = self.now() + seconds * math.sqrt(self.s)
         while self.now() < end:
             time.sleep(0.05)
@@ -105,9 +94,7 @@ class Scenario(Node):
                   SetParameters.Request(parameters=[ParameterMsg(name=name, value=value)]))
 
     def stick(self, roll_deg, pitch_deg, seconds):
-        """Hold the stick at (roll, pitch) for `seconds`, like a pilot who also keeps
-        the height: a slow correction of 0.15 deg per m (at most 4 deg) towards
-        h_ref is added to the pitch. Pitch is relative to level flight."""
+        """Hold (roll, pitch) relative to level flight, plus a slow height correction towards h_ref."""
         end = self.now() + seconds * math.sqrt(self.s)
         while True:
             dh = self.h_ref - self.height if math.isfinite(self.height) else 0.0
@@ -124,10 +111,9 @@ class Scenario(Node):
         self.csv.writerow([key, name, f'{t0:.3f}', f'{self.now():.3f}'])
         self.file.flush()
 
-    # ------------------------------------------------------------- phases
     def start(self):
         self.get_logger().info('taking off ...')
-        self.pilot('takeoff', retries=60)            # waits for PX4 to be ready
+        self.pilot('takeoff', retries=60)            # until PX4 is ready
         while self.height < 0.9 * self.alt0 or not self.ekf_up:
             time.sleep(0.2)
         self.pilot('circle')
@@ -139,7 +125,7 @@ class Scenario(Node):
         self.wait(90)
 
     def b_drift_circle(self):
-        self.switch('imu_drift', True)              # nav restarts the tracks by itself
+        self.switch('imu_drift', True)
         self.wait(120)
 
     def c_drift_line(self):
@@ -171,7 +157,7 @@ class Scenario(Node):
             target = factor * self.alt0
             self.set_height(target)
             self.pilot('circle')
-            while abs(self.height - target) > 0.05 * target:     # climb / descend first
+            while abs(self.height - target) > 0.05 * target:
                 time.sleep(0.5)
             self.wait(60)
 
@@ -206,7 +192,7 @@ def main():
         node.run(only)
     finally:
         node.file.close()
-        executor.shutdown(timeout_sec=2.0)     # ends spin() before ROS goes down
+        executor.shutdown(timeout_sec=2.0)
         spinner.join(timeout=3.0)
         node.destroy_node()
         rclpy.try_shutdown()

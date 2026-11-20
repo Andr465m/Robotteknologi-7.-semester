@@ -1,43 +1,13 @@
 #!/usr/bin/env python3
-"""Build a Gazebo world of a real place from elevation data + an aerial photo.
+"""Gazebo world of a real place: surface model (DSM) as a tiled 3-D mesh with an aerial photo.
 
-For a square area around a take-off point it downloads
-  - the surface model (DSM): the height of the ground *including* trees and
-    buildings, and
-  - the orthophoto: an aerial / satellite photo corrected to map scale,
-from one of three sources (`source` in SITES):
-  nl      Dutch open data, no login: AHN lidar DSM (0.5 m) + PDOK aerial photo (8 cm)
-  dk      Danish open data (Dataforsyningen): DHM lidar DSM (0.4 m) + GeoDanmark
-          aerial photo (12.5 cm). Needs a free token from dataforsyningen.dk in the
-          environment variable DATAFORSYNINGEN_TOKEN (Simulation/.env, see README)
-  global  anywhere, no login: Copernicus GLO-30 DSM (30 m, satellite radar) +
-          Esri World Imagery (satellite photo, ~0.5-1 m)
+Sources: nl (AHN + PDOK, open), dk (DHM + GeoDanmark, needs DATAFORSYNINGEN_TOKEN in
+Simulation/.env), global (Copernicus GLO-30 + Esri World Imagery). Writes
+models/<site>_terrain/, worlds/<site>.sdf, worlds/<site>.env (spawn heading) and
+config/world_<site>.yaml (Earth field for the EKF). Origin: the take-off point, x east,
+y north. Collision is a flat box at z = 0: the plane does not hit trees or hills.
 
-The DSM becomes a 3-D mesh (one height every --grid metres), cut into square
-tiles, and each tile gets its own photo as texture. A coarse photo of a much
-larger area lies under it, so the cameras still see the real landscape past
-the edge. The cameras look straight down, so this "2.5-D" surface looks like
-a real 3-D scan; only walls and the undersides of trees are missing.
-
-Sites:
-  teuge     Teuge airfield (NL), 1.2 km at 12.5 cm: for low flights (<= 150 m)
-  pokrovsk  farmland west of Pokrovsk (Donetsk oblast, UA), 12 km at 1 m: for 3000 m
-  aau       AAU east campus, Aalborg (DK), 12 km at 1 m: for 3000 m
-
-Written files:
-  models/<site>_terrain/   model.sdf, model.config; meshes/ + materials/ (downloaded, not in git)
-  worlds/<site>.sdf        stereo_field.sdf with this ground and the site's lat/lon/elevation
-  worlds/<site>.env        spawn heading (read by start.sh)
-  ros2_ws/src/stereo_attitude/config/world_<site>.yaml
-                           Earth field at the site for the EKF (read by estimation.launch.py)
-
-World frame: origin at the take-off point, x east, y north, z = 0 at the
-ground there. Collision is the flat box of stereo_field: the plane rolls on
-z = 0 and does NOT hit trees, buildings or hills, so fly high enough.
-
-To add a place: add an entry to SITES, then run with --site <name>.
-
-Usage: make_terrain.py [--site teuge] [--size 1200] [--gsd 0.125] [--grid 1.0] [--if-missing]
+Usage: make_terrain.py [--site teuge|pokrovsk|aau] [--size] [--gsd] [--grid] [--if-missing]
 """
 import argparse
 import json
@@ -58,18 +28,13 @@ from gz_magnetic_field import field_ned_uT
 
 SIM = Path(__file__).resolve().parent.parent      # the Simulation folder
 
-# lat/lon [deg]: take-off point (origin); heading [deg]: true heading of the
-# take-off run; size [m]: side of the detailed area; tile [m]: one mesh + one
-# texture; grid [m]: mesh spacing; gsd [m/px]: photo resolution; surround [m]:
-# side of the coarse photo under it all.
+# lat/lon: take-off point; heading: of the take-off run [deg]; size: detailed area, tile: one
+# mesh + texture, grid: mesh spacing, surround: coarse photo around it [m]; gsd [m/px]
 SITES = {
-    # Teuge airfield (EHTE), NL. 60 m past the runway 08 threshold; runway
-    # 1196 m x 23 m, measured on the orthophoto. Around it: fields, tree
-    # lines, farms, hangars, greenhouses and a village.
+    # Teuge airfield (EHTE), NL, runway 08: low flights
     'teuge': dict(lat=52.2425027, lon=6.0425111, heading=86.0, size=1200, tile=200, grid=1.0,
                   gsd=0.125, surround=4000, source='nl'),
-    # Farmland 4 km west of Pokrovsk, Donetsk oblast (UA), on the 2024-25 front:
-    # fields, forest belts, a railway, trench lines (Esri photo of July 2025).
+    # farmland west of Pokrovsk (UA), Esri photo of July 2025
     'pokrovsk': dict(lat=48.2850, lon=37.1200, heading=90.0, size=12000, tile=2000, grid=10.0,
                      gsd=1.0, surround=40000, source='global'),
     # Aalborg University east campus (Fredrik Bajers Vej), DK.
@@ -177,7 +142,6 @@ def dk_token():
     return token
 
 
-# ------------------------------------------------------------------ photos
 def download_photo(source, frame, west, south, east, north, px, pieces=1):
     """JPEG of the box (local metres), px x px pixels, north up, in EPSG:3857. Large
     photos are put together from pieces x pieces requests (split evenly in EPSG:3857,
@@ -210,7 +174,6 @@ def download_mercator(source, box, px):
                                    format='jpg', f='image'))
 
 
-# ------------------------------------------------------------------ heights
 def nl_dsm(frame, west, north, n, chunk=1000):
     """AHN heights [m above sea level] on an n x n grid of NL_DSM_RES pixels from (west, north);
     row 0 is north. Missing data (water) is NaN. Downloaded in chunk x chunk pixels."""
@@ -316,7 +279,6 @@ def surface_heights(source, frame, size, grid):
     return h, water.mean()
 
 
-# ------------------------------------------------------------------ meshes
 def write_glb(path, pos, uv, tri):
     """Minimal binary glTF: one mesh with positions, normals, UVs and indices.
 
@@ -404,8 +366,7 @@ def write_model(model_dir, model, site, s, tiles, surround_z):
   <model name="{model}">
     <static>true</static>
     <link name="link">
-      <!-- Collision: thick box with its top at z = 0 (the take-off point), as in
-           stereo_field. Trees, buildings and hills have no collision. -->
+      <!-- flat collision at z = 0: trees, buildings and hills have none -->
       <collision name="collision">
         <pose>0 0 -5 0 0 0</pose>
         <geometry>
@@ -414,8 +375,7 @@ def write_model(model_dir, model, site, s, tiles, surround_z):
           </box>
         </geometry>
       </collision>
-      <!-- {len(tiles)} tiles of {s['tile']:.0f} m ({s['size']:.0f} m square, {s['grid']} m mesh grid,
-           {s['gsd']} m/px photo); "surround": {s['surround']:.0f} m coarse photo below them -->{visuals}
+      <!-- {len(tiles)} tiles of {s['tile']:.0f} m, {s['grid']} m grid, {s['gsd']} m/px; surround: coarse photo -->{visuals}
     </link>
   </model>
 </sdf>
@@ -435,14 +395,9 @@ def write_model(model_dir, model, site, s, tiles, surround_z):
 
 def write_world(site, model, s, elevation, field):
     world = (SIM / 'worlds' / 'stereo_field.sdf').read_text()
-    world = re.sub(r'<!--.*?-->', f"""<!--
-  Generated by scripts/make_terrain.py: stereo_field.sdf with the real
-  terrain around {site} (model://{model}). Origin = take-off point;
-  spawn heading in {site}.env.
-
-  No <plugin> tags on purpose: then Gazebo loads PX4's server.config
-  (physics, sensors, IMU, NavSat, ...), exactly as for the default world.
--->""", world, count=1, flags=re.S)
+    world = re.sub(r'<!--.*?-->', f'<!-- Generated by scripts/make_terrain.py: stereo_field.sdf with '
+                   f'model://{model}. No <plugin> tags: PX4\'s server.config is used. -->',
+                   world, count=1, flags=re.S)
     north, east, down = (v * 1e-6 for v in field)
     world = world.replace('<world name="stereo_field">', f'<world name="{site}">')
     world = world.replace('model://stereo_field_ground', f'model://{model}')
@@ -455,15 +410,12 @@ def write_world(site, model, s, elevation, field):
     yaw = math.radians(90.0 - s['heading'])         # ENU yaw of the nose
     (SIM / 'worlds' / f'{site}.env').write_text(
         f'# Generated by scripts/make_terrain.py: spawn heading [rad, ENU]\n'
-        f'# (start.sh: the plane spawns at the origin, at its own height)\n'
         f'SPAWN_YAW={yaw:.4f}\n')
 
     (SIM / 'ros2_ws/src/stereo_attitude/config' / f'world_{site}.yaml').write_text(
-        f'# Generated by scripts/make_terrain.py for the {site} world. estimation.launch.py\n'
-        f'# loads it after params.yaml when PX4_GZ_WORLD={site}.\n'
+        f'# Generated by scripts/make_terrain.py: Earth field at {site} as Gazebo computes it [uT]\n'
         f'attitude_ekf:\n'
         f'  ros__parameters:\n'
-        f'    # Earth field at {s["lat"]}, {s["lon"]} as Gazebo computes it (gz_magnetic_field.py), NED [uT]\n'
         f'    mag_field_ned_uT: [{field[0]:.1f}, {field[1]:.1f}, {field[2]:.1f}]\n')
 
 
@@ -535,8 +487,7 @@ def main():
             tiles.append(name)
     print()
 
-    # Coarse photo under everything: a flat grid just below the lowest ground
-    # (a grid, not one quad, so the photo follows the Mercator scale change)
+    # coarse photo below the lowest ground; a grid so it follows the Mercator scale
     h = max(s['surround'], 3 * s['size']) / 2
     s['surround'] = 2 * h
     print('downloading the coarse photo around it ...')

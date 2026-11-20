@@ -1,33 +1,14 @@
 #!/bin/bash
-# The whole simulation with one command, on Linux and on Windows (WSL 2).
-# Windows: double-click run.cmd, or run this script in the WSL (Ubuntu) terminal.
+# The simulation with one command (Linux, or WSL 2 via run.cmd).
 #
-#   ./run.sh                      Gazebo window + PX4 + estimation + pilot + Foxglove bridge
-#   ./run.sh --headless           the same without the Gazebo window (saves a lot of GPU/CPU);
-#                                 Foxglove shows the cameras and everything else
-#   ./run.sh --world teuge        real terrain: teuge (Teuge airfield NL, low flights),
-#                                 pokrovsk (UA front, 3000 m), aau (AAU east campus DK, 3000 m;
-#                                 needs DATAFORSYNINGEN_TOKEN in .env); default: stereo_field
-#   ./run.sh --span 1             wing span [m] (default 4.8, the RQ-21A); --baseline 3.5
-#   ./run.sh --bag                record a rosbag (MCAP, all topics but the raw camera images)
-#                                 into logs/ (experiment: into each run's folder)
-#   ./run.sh --speed 2            run the sim faster than real time (if the PC keeps up)
-#   ./run.sh --cpu                render on the CPU even if a GPU is found
-#   ./run.sh --no-foxglove        do not open the Foxglove app
-#
-#   ./run.sh shell                a shell in the running simulation
-#   ./run.sh logs                 follow the ROS log (estimation status every second)
-#   ./run.sh scenario [--only D]  fly the scripted evaluation flight (in the running sim)
-#   ./run.sh experiment           the report's experiment flights, each in a fresh headless sim:
-#                                 drift on at the ground, climb, 80 km survey; default
-#                                 --world aau,pokrovsk --altitude 1000,2000,3000 (6 runs,
-#                                 ~50 min each); also --distance 80 [km] --width 8000
-#                                 --spacing 1000 [m] -> logs/experiments/<time>/<world>_<h>m/
-#   ./run.sh bench [samples]      vision Monte Carlo, no PX4 (ORB, SIFT, image noise; ~15 min)
-#   ./run.sh evaluate             tables and figures from the newest logs (logs/eval_*);
-#                                 evaluate --summary logs/experiments/<time>: compare runs
-#   ./run.sh stop                 stop the simulation
-#   ./run.sh build                (re)build the Docker image (~17 min the first time)
+#   ./run.sh [--headless] [--world teuge|pokrovsk|aau] [--span 4.8] [--baseline 4.6]
+#            [--bag] [--speed 2] [--cpu] [--no-foxglove]
+#   ./run.sh experiment [--world aau,pokrovsk] [--altitude 1000,2000,3000] [--distance 80]
+#            [--width 8000] [--spacing 1000] [--ground 30]   fresh headless sim per run
+#   ./run.sh scenario [--only D]   scripted flight (phases A-F) in the running sim
+#   ./run.sh bench [samples]       vision Monte Carlo, no PX4
+#   ./run.sh evaluate [args]       figures and tables (scripts/evaluate.py)
+#   ./run.sh shell | logs | stop | build
 set -e
 cd "$(dirname "$(readlink -f "$0")")"
 [ -d /snap/bin ] && PATH=$PATH:/snap/bin       # Ubuntu's snap Docker (WSL)
@@ -40,15 +21,11 @@ say() { echo -e "\033[1;34m[run]\033[0m $*"; }
 die() { echo -e "\033[1;31m[run]\033[0m $*" >&2; exit 1; }
 running() { docker ps --format '{{.Names}}' | grep -qx $CONTAINER; }
 TTY=(-i); [ -t 0 ] && TTY=(-it)      # -t only with a terminal (scripts, pipes)
-# A rosbag recorder (--bag) must close its file before the container goes, else the
-# MCAP has no index ("malformed"). SIGTERM: started in the background by start.sh,
-# the recorder ignores SIGINT
+# the rosbag recorder must close its file (else no MCAP index); it ignores SIGINT
 stop_bag() {
   running && docker exec $CONTAINER pkill -TERM -f "ros2 bag record" > /dev/null 2>&1 && sleep 5 || true
 }
-# ROS processes started with docker exec use UDP only: Fast DDS' shared-memory
-# transport cannot lock its port next to the running launch ("RTPS_TRANSPORT_SHM
-# Error ... open_and_lock_file failed"), falls back to UDP anyway and only prints that
+# docker exec'd ROS processes: UDP only (shared memory fails next to the launch)
 DDS_UDP=(-e FASTDDS_BUILTIN_TRANSPORTS=UDPv4)
 in_container() {
   running || die "the simulation is not running (start it with ./run.sh)"
@@ -91,14 +68,13 @@ while [ $# -gt 0 ]; do
     --baseline) export PLANE_BASELINE=$2; shift ;;
     --cpu) CPU=1 ;;
     --no-foxglove) OPEN_FOXGLOVE= ;;
-    -h|--help) sed -n '2,30p' "$0"; exit ;;
+    -h|--help) sed -n '2,12p' "$0"; exit ;;
     *) die "unknown option $1 (./run.sh --help)" ;;
   esac
   shift
 done
 export HEADLESS
 
-# --- PX4 source (git submodule) and the Docker image -------------------------
 if [ ! -f PX4-Autopilot/Makefile ]; then
   say "PX4 source missing: fetching the submodule (once, a few minutes) ..."
   git -c core.autocrlf=false submodule update --init --recursive \
@@ -109,10 +85,7 @@ if ! docker image inspect $IMAGE > /dev/null 2>&1; then
   "${COMPOSE[@]}" build
 fi
 
-# --- platform, display and GPU -------------------------------------------------
 WSL=; grep -qi microsoft /proc/version && WSL=1
-# The cameras render through the X display even without the Gazebo window;
-# with no display at all they render offscreen (EGL, start.sh)
 if [ -n "$WSL" ] && [ -d /mnt/wslg/.X11-unix ]; then
   export X11_SOCKET_DIR=/mnt/wslg/.X11-unix DISPLAY=${DISPLAY:-:0}
 elif [ -n "$DISPLAY" ]; then
@@ -143,7 +116,6 @@ say "world ${PX4_GZ_WORLD:-stereo_field}, ${PLANE_SPAN:-4.8} m plane, rendering:
     "Gazebo window: $([ -n "$HEADLESS" ] && echo off || echo on)" \
     "${PX4_SIM_SPEED_FACTOR:+, speed x$PX4_SIM_SPEED_FACTOR}"
 
-# --- Foxglove: open the app once the bridge is up -----------------------------
 open_foxglove() {
   local url="foxglove://open?ds=foxglove-websocket&ds.url=ws://localhost:8765"
   for _ in $(seq 300); do      # up to 10 min: the first start builds PX4
@@ -160,7 +132,6 @@ open_foxglove() {
 [ -n "$OPEN_FOXGLOVE" ] && { open_foxglove & }
 trap 'kill $(jobs -p) 2> /dev/null' EXIT
 
-# --- experiments: a fresh headless simulation per world and height -----------
 run_experiments() {
   running && die "a simulation is running: stop it first (./run.sh stop)"
   local root=logs/experiments/$(date +%Y%m%d_%H%M%S) world alt dir sim waited status
@@ -173,7 +144,7 @@ run_experiments() {
       mkdir -p "$dir"
       n=$((n + 1))
       say "experiment $n of $total: world $world, height $alt m -> Simulation/$dir"
-      # PX4's console needs an open stdin (sleep keeps it open); logs go to $dir
+      # PX4's console needs an open stdin
       sleep infinity | PX4_GZ_WORLD=$world "${COMPOSE[@]}" run -T --rm --name $CONTAINER \
         -e STEREO_LOG_DIR=/workspace/Simulation/$dir px4 > "$dir/console.log" 2>&1 &
       sim=$!

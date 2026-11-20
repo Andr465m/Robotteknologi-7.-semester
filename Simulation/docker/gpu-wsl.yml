@@ -1,7 +1,4 @@
-# WSL 2 (Windows): Gazebo renders on the GPU with Mesa's D3D12 driver. WSL
-# exposes the GPU as /dev/dxg plus the libraries in /usr/lib/wsl, not as
-# /dev/dri. run.sh uses this file when /dev/dxg exists.
-# Check in the container: grep GL_RENDERER /root/.gz/rendering/ogre2.log -> D3D12 (<GPU>)
+# WSL 2: Mesa's D3D12 driver on /dev/dxg
 services:
   px4:
     devices:
@@ -11,5 +8,4 @@ services:
     environment:
       - LD_LIBRARY_PATH=/usr/lib/wsl/lib
       - GALLIUM_DRIVER=d3d12
-      # Picks the dedicated GPU if there are several (e.g. a laptop with Intel graphics too)
       - MESA_D3D12_DEFAULT_ADAPTER_NAME=${MESA_D3D12_DEFAULT_ADAPTER_NAME:-NVIDIA}

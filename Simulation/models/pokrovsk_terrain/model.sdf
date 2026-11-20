@@ -4,8 +4,7 @@
   <model name="pokrovsk_terrain">
     <static>true</static>
     <link name="link">
-      <!-- Collision: thick box with its top at z = 0 (the take-off point), as in
-           stereo_field. Trees, buildings and hills have no collision. -->
+      <!-- flat collision at z = 0: trees, buildings and hills have none -->
       <collision name="collision">
         <pose>0 0 -5 0 0 0</pose>
         <geometry>
@@ -14,8 +13,7 @@
           </box>
         </geometry>
       </collision>
-      <!-- 36 tiles of 2000 m (12000 m square, 10.0 m mesh grid,
-           0.5 m/px photo); "surround": 40000 m coarse photo below them -->
+      <!-- 36 tiles of 2000 m, 10.0 m grid, 1.0 m/px; surround: coarse photo -->
       <visual name="surround">
         <pose>0 0 -45.881 0 0 0</pose>
         <geometry>

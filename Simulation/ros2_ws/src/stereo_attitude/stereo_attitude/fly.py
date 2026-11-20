@@ -1,15 +1,6 @@
-"""Fly from the command line: the same as the buttons in Foxglove.
+"""Command the pilot node from the terminal (the same as the Foxglove buttons).
 
-    ros2 run stereo_attitude fly takeoff
-    ros2 run stereo_attitude fly circle                 # (takes off first if needed)
-    ros2 run stereo_attitude fly line --length 600
-    ros2 run stereo_attitude fly survey                 # 8 x 8 km lawnmower over home (params.yaml)
-    ros2 run stereo_attitude fly attitude               # attitude flight: stick in Foxglove
-    ros2 run stereo_attitude fly hold
-    ros2 run stereo_attitude fly circle --altitude 2000 # new height setpoint (default 3000 m)
-
-The pilot node (pilot_node.py, started with the simulation) owns the MAVLink
-link to PX4; this only sets its parameters and calls its services.
+    ros2 run stereo_attitude fly takeoff|circle|line|survey|attitude|hold|level [--altitude 2000]
 """
 import argparse
 

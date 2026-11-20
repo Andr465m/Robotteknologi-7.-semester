@@ -1,9 +1,6 @@
 #!/bin/bash
-# Vision Monte Carlo (report Section 5.4.7), no PX4: the static stereo rig is
-# put at random positions, attitudes and heights (10-120 m), and the stereo
-# roll/pitch is compared with the truth. Three runs: ORB, SIFT, ORB + image noise.
-#   ./run.sh bench [samples per run, default 300]          (~5 min per run)
-# Logs: Simulation/logs/bench_<time>_<detector>_noise<n>.csv -> scripts/evaluate.py
+# Vision Monte Carlo in worlds/vision_bench.sdf, no PX4: ./run.sh bench [samples per run]
+# Runs: SIFT, ORB, KLT, SIFT + image noise -> logs/bench_<time>_<detector>_noise<n>.csv
 S=/workspace/Simulation
 N=${1:-300}
 source /opt/ros/jazzy/setup.bash
@@ -17,7 +14,7 @@ TEX=$S/models/stereo_field_ground/materials/textures/ground.png
 gz sim -s -r $HEADLESS_RENDERING $S/worlds/vision_bench.sdf > /tmp/bench_gz.log 2>&1 &
 GZ=$!
 until gz service -l 2>/dev/null | grep -q "^/world/vision_bench/scene/info"; do sleep 1; done
-for run in "orb 0.0" "sift 0.0" "orb 8.0"; do
+for run in "sift 0.0" "orb 0.0" "klt 0.0" "sift 8.0"; do
   set -- $run
   echo "=== bench: $1, image noise $2 grey levels, $N samples"
   ros2 launch stereo_attitude bench.launch.py samples:=$N detector:=$1 image_noise:=$2 \

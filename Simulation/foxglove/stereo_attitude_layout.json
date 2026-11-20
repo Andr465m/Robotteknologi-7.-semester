@@ -7,9 +7,9 @@
       }
     },
     "Image!sa2": {
-      "foxglovePanelTitle": "Vision matches (coloured by disparity)",
+      "foxglovePanelTitle": "Vision matches, 1 Hz preview (coloured by disparity)",
       "imageMode": {
-        "imageTopic": "/vision/debug_image"
+        "imageTopic": "/vision/preview/compressed"
       }
     },
     "Plot!sa1": {

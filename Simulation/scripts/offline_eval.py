@@ -1,29 +1,15 @@
 #!/usr/bin/env python3
-"""Offline evaluation of the attitude EKF: no ROS, no Gazebo, a few minutes.
+"""Offline evaluation of the attitude EKF on synthetic flights (no ROS, no Gazebo): observability
+rank, Monte Carlo NEES/NIS consistency, sensitivity to vision noise, rate, gyro bias and outages,
+and the vision delay compensation.
 
-Synthetic flights with the Gazebo sensor noise (model.sdf) go through the same
-EKF code as the simulation (stereo_attitude/attitude_ekf.py):
-
-  1. Observability (Robot Mobility lecture 4): rank of the observability matrix
-     [H; HA; ...; HA^(n-1)] of the linearised model in straight-and-level flight,
-     and of the stacked time-varying matrix [H_0; H_1 Phi_1; ...] along a straight
-     leg and a turn. Report filter (5 states, vision) and our filter (9 states,
-     vision + magnetometer).
-  2. Monte Carlo consistency: NEES of the attitude (3 dof) and NIS of the vision
-     update (2 dof) over many noise realisations, against their chi^2 bounds.
-  3. Sensitivity: roll RMSE vs vision noise, vision rate and gyro bias; error
-     growth during a camera outage.
-  4. Gyro only vs EKF: attitude error growth with an uncorrected gyro bias.
-
-    python3 offline_eval.py                      # -> Simulation/logs/offline_eval/
-    python3 offline_eval.py --runs 50 --out DIR
-Writes figures (PDF + PNG), tables (LaTeX + Markdown) and results.json.
+    python3 offline_eval.py [--runs 30] [--out logs/offline_eval]
+Writes figures (PDF + PNG), tables.md and results.json.
 """
 import argparse
 import json
 import math
 import os
-import re
 import sys
 
 import numpy as np
@@ -399,20 +385,11 @@ def save(fig, out, name):
 
 
 def tables(results, out):
-    md, tex = [], []
+    md = []
     obs = results['observability']
     md += ['## Observability (rank of the observability matrix)', '',
            '| model | case | n | rank | unobservable |', '|---|---|---|---|---|']
     md += [f"| {r['model']} | {r['case']} | {r['n']} | {r['rank']} | {r['unobservable']} |" for r in obs]
-    tex += [r'\begin{table}[htb]\centering\small',
-            r'\caption{Observability of the linearised filter models: rank of the observability matrix.}',
-            r'\label{tab:observability}', r'\begin{tabular}{llccl}\toprule',
-            r'Model & Case & $n$ & rank & Unobservable / condition \\ \midrule']
-    for r in obs:
-        unobs = r['unobservable'].replace('_', r'\_')
-        case = r['case'].replace('&', 'and')
-        tex.append(f"{r['model']} & {case} & {r['n']} & {r['rank']} & {unobs} \\\\")
-    tex += [r'\bottomrule\end{tabular}\end{table}', '']
 
     mc = results['monte_carlo']
     md += ['', f"## Monte Carlo ({mc['runs']} runs, {mc['duration_s']:.0f} s, gyro bias "
@@ -426,16 +403,6 @@ def tables(results, out):
            f"mean vision NIS {mc['mean_nis_vision']:.2f} (expected 2), rejected "
            f"{100 * mc['nis_rejected_fraction']:.2f} %; gyro bias error at the end "
            f"{', '.join(f'{b:.3f}' for b in mc['bias_error_end_deg_s'])} deg/s (RMS over runs)"]
-    tex += [r'\begin{table}[htb]\centering\small',
-            rf"\caption{{Monte Carlo evaluation of the EKF ({mc['runs']} runs of {mc['duration_s']:.0f}\,s, "
-            rf"gyro bias $({', '.join(f'{b:.2f}' for b in mc['gyro_bias_deg_s'])})^\circ$/s). "
-            rf"Mean NEES {mc['mean_nees']:.2f} (expected 3), mean vision NIS {mc['mean_nis_vision']:.2f} "
-            rf"(expected 2).}}", r'\label{tab:montecarlo}',
-            r'\begin{tabular}{lcccc}\toprule',
-            r'Angle & EKF RMSE [$^\circ$] & EKF max [$^\circ$] & within $3\sigma$ & gyro only, end [$^\circ$] \\ \midrule']
-    tex += [f"{k} & {v['ekf_rmse_deg']:.3f} & {v['ekf_max_deg']:.2f} & {100 * v['within_3sigma']:.1f}\\,\\% & "
-            f"{v['gyro_only_final_deg']:.1f} \\\\" for k, v in mc['attitude'].items()]
-    tex += [r'\bottomrule\end{tabular}\end{table}', '']
 
     sw = results['sweeps']
     md += ['', '## Sensitivity (roll RMSE after 40 s, mean over runs)', '',
@@ -449,43 +416,13 @@ def tables(results, out):
     md += ['', '| camera outage [s] | EKF max roll error, mean / worst [deg] | uncorrected bias [deg] |',
            '|---|---|---|']
     md += [f'| {a:g} | {b:.2f} / {c:.2f} | {d:.1f} |' for a, b, c, d in sw['outage']]
-    tex += [r'\begin{table}[htb]\centering\small',
-            r'\caption{Sensitivity of the EKF roll estimate (Monte Carlo means).}', r'\label{tab:sensitivity}',
-            r'\begin{tabular}{cc@{\hskip 2em}cc@{\hskip 2em}cc}\toprule',
-            r'$\sigma_\mathrm{vis}$ [$^\circ$] & RMSE [$^\circ$] & rate [Hz] & RMSE [$^\circ$] & '
-            r'outage [s] & max error [$^\circ$] \\ \midrule']
-    rows = max(len(sw['vision_noise']), len(sw['vision_rate']), len(sw['outage']))
-    for i in range(rows):
-        cells = []
-        for key, fmt in [('vision_noise', '{:g} & {:.3f}'), ('vision_rate', '{:g} & {:.3f}'),
-                         ('outage', '{:g} & {:.2f}')]:
-            cells.append(fmt.format(*sw[key][i][:2]) if i < len(sw[key]) else '&')
-        tex.append(' & '.join(cells) + r' \\')
-    tex += [r'\bottomrule\end{tabular}\end{table}', '']
     if results.get('latency'):
         md += ['', '## Vision delay (rolling flight, bank reversals +-30 deg every 15 s)', '',
                '| delay [ms] | without compensation: roll RMSE / max [deg], rejected | '
                'with compensation: roll RMSE / max [deg], rejected |', '|---|---|---|']
         md += [f'| {r[0]:.0f} | {r[1]:.3f} / {r[2]:.2f}, {r[3]:.1f} % | {r[4]:.3f} / {r[5]:.2f}, {r[6]:.1f} % |'
                for r in results['latency']]
-        tex += [r'\begin{table}[htb]\centering\small',
-                r'\caption{Vision delay with and without measurement extrapolation (Monte Carlo, rolling '
-                r'flight with bank reversals of $\pm30^\circ$ every 15\,s).}', r'\label{tab:latency}',
-                r'\begin{tabular}{ccccccc}\toprule',
-                r' & \multicolumn{3}{c}{without compensation} & \multicolumn{3}{c}{with compensation} \\',
-                r'Delay [ms] & RMSE [$^\circ$] & max [$^\circ$] & rejected & RMSE [$^\circ$] & max [$^\circ$] & '
-                r'rejected \\ \midrule']
-        tex += [f'{r[0]:.0f} & {r[1]:.3f} & {r[2]:.2f} & {r[3]:.1f}\\,\\% & {r[4]:.3f} & {r[5]:.2f} & '
-                f'{r[6]:.1f}\\,\\% \\\\' for r in results['latency']]
-        tex += [r'\bottomrule\end{tabular}\end{table}', '']
     open(os.path.join(out, 'tables.md'), 'w').write('\n'.join(md) + '\n')
-    open(os.path.join(out, 'tables.tex'), 'w').write('\n'.join(tex) + '\n')
-    os.makedirs(os.path.join(out, 'tables'), exist_ok=True)     # each table as tables/<label>.tex
-    for block in '\n'.join(tex).split(r'\begin{table}')[1:]:
-        label = re.search(r'\\label\{tab:([\w-]+)\}', block)
-        if label:
-            with open(os.path.join(out, 'tables', label.group(1) + '.tex'), 'w', encoding='utf-8') as f:
-                f.write(r'\begin{table}' + block.strip() + '\n')
     print('\n'.join(md))
 
 

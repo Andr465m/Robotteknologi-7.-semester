@@ -37,10 +37,7 @@ bool FollowOrbit::eventFilter(QObject *_obj, QEvent *_event)
 {
   using namespace gz::gui::events;
 
-  // Per GUI frame: PreRender -> camera renders -> Render (the scene manager
-  // moves the visuals to their new poses here). Placing the camera in
-  // PreRender uses exactly the plane pose that the next image shows; doing it
-  // in Render raced with the scene manager and made the plane jitter.
+  // PreRender, not Render: there it raced with the scene manager and the plane jittered
   if (_event->type() == PreRender::kType)
   {
     this->OnRender();
@@ -52,8 +49,7 @@ bool FollowOrbit::eventFilter(QObject *_obj, QEvent *_event)
   }
   else if (_event->type() == DragOnScene::kType)
   {
-    // Left drag: rotate around the model (while moving, the held button is in
-    // Buttons(); Button() only names the button of a press/release)
+    // left drag: rotate
     auto mouse = static_cast<DragOnScene *>(_event)->Mouse();
     if ((mouse.Buttons() & gz::common::MouseEvent::LEFT) ||
         mouse.Button() == gz::common::MouseEvent::LEFT)
@@ -67,7 +63,7 @@ bool FollowOrbit::eventFilter(QObject *_obj, QEvent *_event)
   }
   else if (_event->type() == ScrollOnScene::kType)
   {
-    // Scroll wheel: zoom in / out
+    // scroll: zoom
     auto mouse = static_cast<ScrollOnScene *>(_event)->Mouse();
     std::lock_guard<std::mutex> lock(this->mutex);
     this->distance = std::clamp(
@@ -113,7 +109,7 @@ void FollowOrbit::OnRender()
                this->distance * std::sin(this->elevation));
   }
 
-  // Camera on the sphere around the model, looking at it (camera x axis = view)
+  // on a sphere around the model, looking at it
   auto eye = center + offset;
   this->camera->SetWorldPose(gz::math::Matrix4d::LookAt(eye, center).Pose());
 }

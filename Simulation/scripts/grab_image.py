@@ -1,10 +1,5 @@
 #!/usr/bin/env python3
-"""Save the next image of a topic to a file (for the report: screenshots of the
-top view or the cameras without Foxglove).
-
-    python3 grab_image.py /nav/topdown/compressed topview.png
-    python3 grab_image.py /vision/debug_image matches.png
-"""
+"""Save the next image of a topic, e.g. python3 grab_image.py /nav/topdown/compressed topview.png"""
 import sys
 
 import cv2

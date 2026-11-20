@@ -1,6 +1,4 @@
-# The simulation container. Start it with ./run.sh (Linux / WSL) or run.cmd
-# (Windows): they pick the GPU override in docker/ and set up the display.
-# Fixed project name: keeps the image name robotteknologi-7-semester-px4.
+# Started by run.sh / run.cmd, which add the GPU override from docker/.
 name: robotteknologi-7-semester
 
 services:
@@ -13,36 +11,27 @@ services:
     tty: true
     network_mode: host
     privileged: true
-    # Room for the camera images in ROS 2 shared memory (Docker's default is 64 MB)
     shm_size: 1gb
     environment:
       - DISPLAY=${DISPLAY:-}
       - QT_X11_NO_MITSHM=1
       - XDG_RUNTIME_DIR=/tmp/runtime-root
       - GZ_SIM_RESOURCE_PATH=/workspace/Simulation/models:/workspace/Simulation/worlds
-      # 1 = no Gazebo window (./run.sh --headless); Foxglove still shows everything
       - HEADLESS=${HEADLESS:-}
       - PX4_GZ_WORLD=${PX4_GZ_WORLD:-stereo_field}
-      # Plane size: wing span [m] and camera baseline [m] (scripts/make_plane.py)
       - PLANE_SPAN=${PLANE_SPAN:-4.8}
       - PLANE_BASELINE=${PLANE_BASELINE:-}
       - STEREO_LOG_DIR=/workspace/Simulation/logs
-      # 1 = record a rosbag (MCAP) of the flight into STEREO_LOG_DIR (./run.sh --bag)
       - ROSBAG=${ROSBAG:-}
-      # Faster than real time, e.g. 2 (./run.sh --speed 2): Gazebo's real-time factor, PX4 follows
       - PX4_SIM_SPEED_FACTOR=${PX4_SIM_SPEED_FACTOR:-}
-      # Danish map data (world aau): free token from dataforsyningen.dk, put in
-      # Simulation/.env as DATAFORSYNINGEN_TOKEN=... (that file is not in git)
+      # world aau: free token from dataforsyningen.dk in Simulation/.env
       - DATAFORSYNINGEN_TOKEN=${DATAFORSYNINGEN_TOKEN:-}
       - ROS_DOMAIN_ID=${ROS_DOMAIN_ID:-0}
-      # Our FollowOrbit GUI plugin controls the camera instead of PX4's follow
       - GZ_GUI_PLUGIN_PATH=/workspace/Simulation/gz_plugins/build
       - PX4_GZ_NO_FOLLOW=1
     volumes:
-      # The repo root is /workspace (PX4's build needs the repo .git);
-      # the simulation is /workspace/Simulation
+      # the repo root: PX4's build needs its .git
       - ..:/workspace
-      # X11 socket for the Gazebo window (run.sh: /mnt/wslg/.X11-unix on WSL)
       - ${X11_SOCKET_DIR:-/tmp/.X11-unix}:/tmp/.X11-unix
     working_dir: /workspace/Simulation/PX4-Autopilot
     command: bash /workspace/Simulation/scripts/start.sh

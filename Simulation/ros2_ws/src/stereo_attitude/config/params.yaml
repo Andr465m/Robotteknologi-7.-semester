@@ -1,64 +1,58 @@
-# Parameters of the estimation stack (estimation.launch.py).
-# Angles in rad and rates in rad/s unless the name says otherwise.
+# Estimation stack parameters. Angles in rad, rates in rad/s unless the name says otherwise.
+# plane.yaml (make_plane.py) and world_<world>.yaml (make_terrain.py) override some of them.
 
 imu_drift:
   ros__parameters:
-    bias: [0.01, -0.008, 0.005]   # gyro bias step [p, q, r] when switched on (0.01 rad/s = 0.57 deg/s)
-    bias_random_walk: 0.0002      # bias random walk [rad/s/sqrt(s)]
+    bias: [0.005, -0.004, 0.0025] # gyro bias step when switched on (0.29 deg/s on p)
+    bias_random_walk: 0.0001      # [rad/s/sqrt(s)]
     start_enabled: false
-    seed: 1                       # the same random walk after every switch-on; -1 = random
+    seed: 1                       # -1 = random
 
 mag_iron:
   ros__parameters:
-    # b_m = hard_iron + motor_offset * (motor speed / max)^2, body FRD [uT]
-    # (Earth field here: 48 uT, horizontal part 21.6 uT)
-    hard_iron_uT: [4.0, -3.0, 5.0]     # constant (magnets, steel), 7.1 uT
-    motor_offset_uT: [0.5, 2.0, -5.0]  # motor/ESC current at full throttle, 5.4 uT
-    max_motor_speed: 1000.0            # [rad/s], SIM_GZ_EC_MAX1 in the airframe
+    hard_iron_uT: [4.0, -3.0, 5.0]
+    motor_offset_uT: [0.5, 2.0, -5.0]  # at full throttle
+    max_motor_speed: 1000.0            # [rad/s], SIM_GZ_EC_MAX1
     start_enabled: true
 
 stereo_vision:
   ros__parameters:
-    detector: orb                 # orb (fast, default) or sift (slower, a bit more precise)
+    detector: sift                # sift, orb or klt (Shi-Tomasi + Lucas-Kanade)
     n_features: 1500
-    min_features: 30              # N_min: fewer matches -> frame skipped, EKF runs on gyro only
-    ransac_threshold_px: 0.5      # RANSAC: max disparity residual of an inlier [px]
-    ransac_iterations: 100        # RANSAC: random 3-feature samples per frame
-    image_noise: 0.0              # extra Gaussian pixel noise [grey levels] (robustness tests)
-    seed: 1                       # RANSAC samples and image noise (repeatable runs); -1 = random
-    baseline: 0.70                # [m] (only used for the height); the plane's is 0.96 x span (wing tips),
-                                  # overridden by config/plane.yaml (scripts/make_plane.py)
+    image_scale: 0.5              # match at 960x540: SIFT ~3x faster, as accurate (vision_compare)
+    min_features: 30              # fewer -> frame skipped
+    ransac_threshold_px: 0.5
+    ransac_iterations: 100
+    image_noise: 0.0              # [grey levels], robustness tests
+    seed: 1
+    baseline: 0.70                # [m], overridden by plane.yaml
+    preview_rate: 1.0             # [Hz] JPEG preview with the corners (in the rosbag); 0 = off
+    preview_width: 960            # [px]
 
 attitude_ekf:
   ros__parameters:
-    sigma_gyro: 0.002             # gyro noise per sample [rad/s]
-    sigma_bias_walk: 0.0005       # gyro bias random walk in the filter [rad/s/sqrt(s)]
-    sigma_vision_deg: [0.2, 0.2]  # std of vision roll/pitch at vision_ref_altitude: ORB + RANSAC
-                                  # measures 0.15-0.19 deg in flight below 40 m (vision_bench, monitor)
-    vision_ref_altitude: 30.0     # [m]; above it the std grows with the barometric height
-    max_consecutive_rejects: 30   # re-initialise the attitude after this many vision rejects
-    consistency_frames: 3         # vision frames in a row that must agree (after the gyro rotation
-                                  # between them) to start, restart or update the filter
-    consistency_tol_deg: 2.0      # ... within this + 3 sigma of the vision at the current height
-    consistency_max_gap: 1.0      # [s] a longer gap between frames starts a new run
-    fuse_consistent_only: false   # true: fuse only those frames, too (replay of the 1000 m logs:
-                                  # no better than the NIS gate alone, and slower after gaps)
-    vision_max_rejects: 5         # vision rejects in a row -> gyro bias assumed to have jumped
-    sigma_bias_jump_deg: 0.6      # ... and its std is widened by this [deg/s]
-    compensate_vision_delay: true # image age (processing, transport): measurement extrapolation
-    # Earth field model (WMM at the launch site), NED [uT]. Gazebo computes the field
-    # from the world's latitude/longitude (Zurich) and ignores <magnetic_field> in the
-    # world file: measured 21.6 N, 1.0 E, 42.9 D (declination 2.6, inclination 63.3 deg)
-    mag_field_ned_uT: [21.6, 1.0, 42.9]
-    sigma_mag_uT: 0.5             # sensor noise (0.3 in model.sdf) + field model error
-    sigma_mag_bias_walk: 0.1      # b_m random walk [uT/sqrt(s)]
-    mag_bias_prior_uT: [0.0, 0.0, 0.0]   # b_m at start (e.g. from a bench calibration)
-    sigma_mag_bias0_uT: 8.0       # its std
-    mag_fuse_rate: 10.0           # [Hz], of the 100 Hz magnetometer
-    mag_norm_tol: 0.05            # field check: |B| may deviate 5 % (+ b_m uncertainty)
-    mag_dip_tol_deg: 3.0          # field check: dip angle (+ tilt and b_m uncertainty)
-    mag_max_rejects: 5            # NIS rejects in a row -> b_m assumed to have jumped
-    sigma_mag_jump_uT: 3.0        # ... and its std is widened by this
+    sigma_gyro: 0.002             # per sample [rad/s]
+    sigma_bias_walk: 0.0005       # [rad/s/sqrt(s)]
+    sigma_vision_deg: [1.0, 1.0]  # ground slope under the camera: ~0.6-1.1 deg at 1-3 km
+    vision_ref_altitude: 3000.0   # [m], std grows with height above it (plane.yaml)
+    vision_fuse_rate: 1.0         # [Hz]
+    max_consecutive_rejects: 10   # then roll/pitch restart from vision
+    consistency_frames: 3         # frames that must agree to start or restart the filter
+    consistency_tol_deg: 2.0
+    consistency_max_gap: 2.0      # [s]
+    vision_max_rejects: 5         # rejects in a row -> gyro bias assumed to have jumped
+    sigma_bias_jump_deg: 0.6      # [deg/s] added to its std
+    compensate_vision_delay: true
+    mag_field_ned_uT: [21.6, 1.0, 42.9]  # Gazebo's field at the world lat/lon (world_*.yaml)
+    sigma_mag_uT: 0.5
+    sigma_mag_bias_walk: 0.1      # [uT/sqrt(s)]
+    mag_bias_prior_uT: [0.0, 0.0, 0.0]
+    sigma_mag_bias0_uT: 8.0
+    mag_fuse_rate: 10.0           # [Hz]
+    mag_norm_tol: 0.05
+    mag_dip_tol_deg: 3.0
+    mag_max_rejects: 5
+    sigma_mag_jump_uT: 3.0
     publish_rate: 50.0            # [Hz]
 
 monitor:
@@ -66,38 +60,33 @@ monitor:
 
 nav:
   ros__parameters:
-    track_spacing: 2.0            # [m] between the stored points of a track
-    image_size: 800               # [px] of the top views
+    track_spacing: 2.0            # [m]
+    image_size: 800               # [px]
     image_rate: 2.0               # [Hz]
-    zoom_width: 400.0             # [m] width of the view around the plane
-    min_width: 200.0              # [m] smallest width of the whole-flight view
+    zoom_width: 400.0             # [m]
+    min_width: 200.0              # [m]
 
-# Pattern sizes, height floor and airspeed gains are for the 1 m plane: the
-# pilot scales them with PLANE_SPAN (heights, radii x s, gains / sqrt(s), / s).
-# Only the flight height setpoint `altitude` and the survey size are absolute.
+# Sizes and gains are for the 1 m plane; the pilot scales them with PLANE_SPAN.
+# altitude and the survey size are absolute.
 pilot:
   ros__parameters:
-    altitude: 3000.0              # height setpoint above home [m]: Take off climbs to it, Circle, Line
-                                  # and Hold fly at it (Foxglove: /pilot/altitude; fly --altitude)
-    survey_width: 8000.0          # [m] Survey (experiment flights): east-west legs this long, centred
-    survey_spacing: 1000.0        # [m] on home, this far apart: 9 legs = 80 km per round (absolute)
-    max_roll_deg: 45.0            # full stick = this bank (sets PX4 FW_MAN_R_MAX)
-    max_pitch_deg: 25.0           # full stick = this pitch (sets PX4 FW_MAN_P_MAX)
-    pitch_trim_deg: -3.0          # body pitch of level flight at trim airspeed: stick pitch 0 = level
-    stick_roll_rate_deg: 30.0     # Teleop d-pad: how fast the roll setpoint moves [deg/s]
-    stick_pitch_rate_deg: 10.0    # ... the pitch setpoint [deg/s]
-    stick_speed_rate: 2.0         # ... the airspeed setpoint [m/s per s]
-    airspeed_kp: 0.08             # throttle per m/s of airspeed error
-    airspeed_ki: 0.03             # throttle per (m/s * s)
+    altitude: 3000.0              # height setpoint above home [m]
+    survey_width: 8000.0          # [m]
+    survey_spacing: 1000.0        # [m]
+    max_roll_deg: 45.0            # full stick
+    max_pitch_deg: 25.0
+    pitch_trim_deg: -3.0          # body pitch of level flight
+    stick_roll_rate_deg: 30.0     # Teleop d-pad [deg/s]
+    stick_pitch_rate_deg: 10.0
+    stick_speed_rate: 2.0         # [m/s per s]
+    airspeed_kp: 0.08
+    airspeed_ki: 0.03
     throttle_min: 0.05
     throttle_max: 1.0
-    # /joy (gamepad or Foxglove joystick extension): axis index and sign.
-    # Mode 2 (as an RC transmitter): right stick roll/pitch, left stick yaw/speed.
-    # Check with: ros2 topic echo /joy   (and swap the indices if needed)
-    joy_roll_axis: 2
+    joy_roll_axis: 2              # /joy axes, mode 2
     joy_roll_sign: -1.0
     joy_pitch_axis: 3
-    joy_pitch_sign: -1.0          # stick forward = nose down
+    joy_pitch_sign: -1.0
     joy_yaw_axis: 0
     joy_yaw_sign: -1.0
     joy_speed_axis: 1

@@ -1,42 +1,9 @@
-"""Pilot: flies the PX4 plane from ROS over MAVLink, by attitude or on an auto pattern.
+"""Flies the PX4 plane over MAVLink: attitude flight (PX4 fixed-wing Stabilized, airspeed held
+by a PI with anti-windup) or an auto pattern (circle, line, survey, hold).
 
-Attitude flight uses PX4's fixed-wing STABILIZED mode: the stick sets the roll and
-pitch angles and PX4's attitude controller holds them (coordinated turns). The
-throttle is not on a stick: a discrete PI controller with integral action and
-anti-windup (Robot Mobility lectures 3 and 5) holds the airspeed setpoint.
-
-    sub  /pilot/stick   geometry_msgs/Twist  Foxglove Teleop d-pad: angular.x = roll right (+),
-                        angular.y = pitch up (+). Moves the attitude setpoint while held;
-                        the setpoint stays where it is left (/pilot/level centres it).
-                        Pitch is relative to level flight (pitch_trim_deg).
-    sub  /pilot/speed   geometry_msgs/Twist  second d-pad: linear.x = airspeed setpoint up/down,
-                        angular.z = rudder (only while held)
-    sub  /joy           sensor_msgs/Joy      gamepad / on-screen joystick (absolute, centred
-                        when released); axes and signs in params.yaml
-    sub  /pilot/attitude_setpoint  geometry_msgs/Vector3  x = roll, y = pitch [rad] (absolute,
-                        for scripts such as scenario_node)
-    sub  /pilot/altitude  std_msgs/Float64  height setpoint above home [m] (Foxglove Publish panel;
-                        also the parameter `altitude`). Take off, Circle, Line and Hold fly at it;
-                        a new value during one of them sends the plane up/down to it at once.
-    srv  /pilot/takeoff, /pilot/circle, /pilot/line, /pilot/survey, /pilot/hold,
-         /pilot/attitude (attitude flight), /pilot/level        std_srvs/Trigger
-    pub  /pilot/setpoint  geometry_msgs/Vector3Stamped  roll, pitch setpoint [rad] (absolute, incl. the
-                          trim), throttle [0-1]
-    pub  /pilot/airspeed  geometry_msgs/Vector3Stamped  airspeed, its setpoint [m/s], height
-                          above home [m]
-    pub  /pilot/height    geometry_msgs/Vector3Stamped  x = height above home, y = its setpoint [m]
-    pub  /pilot/status    std_msgs/String
-
-Take off: PX4's Takeoff mode to `takeoff_altitude`, then the plane circles over home
-and climbs to the height setpoint (default 3000 m).
-
-Survey: a "lawnmower" centred on home for the experiment flights (experiment_node):
-east-west legs of `survey_width`, `survey_spacing` apart from south to north, repeated.
-
-Safety: in attitude flight below `min_altitude` the plane is sent up again (Hold at
-the height setpoint), and below the minimum airspeed the pitch setpoint is limited to
-nose-down. Stick input while an auto pattern is flown switches to attitude flight.
-PX4 itself keeps flying on its own (clean) sensors and GPS.
+    sub /pilot/stick, /pilot/speed (Foxglove Teleop), /joy, /pilot/attitude_setpoint, /pilot/altitude
+    srv /pilot/{takeoff,circle,line,survey,hold,attitude,level}
+    pub /pilot/setpoint (roll, pitch [rad], throttle), /pilot/airspeed, /pilot/height, /pilot/status
 """
 import math
 import os
@@ -66,10 +33,7 @@ def offset(home, north, east):
 
 
 class AirspeedPI:
-    """u = u_trim + Kp e + Ki x_I with e = V_ref - V (discrete time, step Ts).
-
-    Anti-windup as in the industrial version of lecture 5: the integral state
-    only accumulates while the throttle is inside its limits."""
+    """u = u_trim + Kp e + Ki x_I, e = V_ref - V; the integral only runs while u is not saturated."""
 
     def __init__(self, kp, ki, u_trim, u_min, u_max):
         self.kp, self.ki, self.u_trim, self.u_min, self.u_max = kp, ki, u_trim, u_min, u_max
@@ -89,20 +53,19 @@ class AirspeedPI:
 class PilotNode(Node):
     def __init__(self):
         super().__init__('pilot')
-        s = float(os.environ.get('PLANE_SPAN') or 4.8)   # plane size (scripts/make_plane.py)
+        s = float(os.environ.get('PLANE_SPAN') or 4.8)   # sizes and gains scale with the span
         par = self.declare_parameter
         self.url = par('url', 'udpin:0.0.0.0:14540').value
-        self.takeoff_alt = par('takeoff_altitude', 30.0 * s).value   # PX4 Takeoff mode, then climb
-        self.altitude = par('altitude', 3000.0).value                # height setpoint above home
+        self.takeoff_alt = par('takeoff_altitude', 30.0 * s).value
+        self.altitude = par('altitude', 3000.0).value                # above home [m]
         self.radius = par('circle_radius', 80.0 * s).value
         self.length = par('line_length', 800.0 * s).value
-        self.survey_width = par('survey_width', 8000.0).value       # [m], absolute like the altitude
+        self.survey_width = par('survey_width', 8000.0).value
         self.survey_spacing = par('survey_spacing', 1000.0).value
         self.min_alt = par('min_altitude', 15.0 * s).value
         self.max_roll = math.radians(par('max_roll_deg', 45.0).value)
         self.max_pitch = math.radians(par('max_pitch_deg', 25.0).value)
-        # Body pitch of level flight at the trim airspeed: the stick's pitch is
-        # relative to it, so a centred stick flies level (measured: about -3 deg)
+        # body pitch of level flight: the stick pitch is relative to it
         self.pitch_trim = math.radians(par('pitch_trim_deg', -3.0).value)
         self.roll_rate = math.radians(par('stick_roll_rate_deg', 30.0).value)
         self.pitch_rate = math.radians(par('stick_pitch_rate_deg', 10.0).value)
@@ -121,25 +84,25 @@ class PilotNode(Node):
         self.jobs = queue.Queue()
         self.mav = None
         self.home = None
-        self.hb = None                # PX4's latest HEARTBEAT
-        self.alt = math.nan           # height above home [m]
+        self.hb = None
+        self.alt = math.nan           # above home [m]
         self.lat_lon = None
         self.airspeed = math.nan
         self.v_trim = 15.0 * math.sqrt(s)
         self.v_min = 10.0 * math.sqrt(s)
         self.v_ref = self.v_trim
         self.pi = AirspeedPI(kp, ki, 0.6, thr_min, thr_max)
-        self.sp = [0.0, 0.0]          # roll, pitch setpoint [rad]
+        self.sp = [0.0, 0.0]          # roll, pitch [rad]
         self.throttle = 0.0
         self.rudder = 0.0
         self.t_rudder = 0.0
-        self.joy = None               # (time, roll, pitch, yaw) from /joy
+        self.joy = None               # (time, roll, pitch, yaw)
         self.t_takeover = 0.0
         self.recovering = False
-        self.want_attitude = False    # attitude flight requested (PX4's heartbeat is only 1 Hz)
+        self.want_attitude = False    # requested (PX4's heartbeat is only 1 Hz)
         self.t_attitude = 0.0
-        self.pattern = None           # auto pattern flown: circle, hold, line, survey (re-flown at a new height)
-        self.centre = None            # (lat, lon) of the circle / hold
+        self.pattern = None           # circle, hold, line, survey: re-flown at a new height
+        self.centre = None            # (lat, lon)
 
         self.create_subscription(Twist, 'pilot/stick', self.on_stick, 10)
         self.create_subscription(Twist, 'pilot/speed', self.on_speed, 10)
@@ -159,9 +122,8 @@ class PilotNode(Node):
         threading.Thread(target=self.worker, daemon=True).start()
         threading.Thread(target=self.sender, daemon=True).start()
 
-    # ============================================================ ROS inputs
     def on_params(self, params):
-        """Pattern sizes can be changed while flying (ros2 run stereo_attitude fly ...)."""
+        """Pattern sizes can be changed in flight."""
         fields = {'takeoff_altitude': 'takeoff_alt', 'circle_radius': 'radius', 'line_length': 'length',
                   'survey_width': 'survey_width', 'survey_spacing': 'survey_spacing',
                   'min_altitude': 'min_alt'}
@@ -209,7 +171,7 @@ class PilotNode(Node):
             self.jobs.put('attitude')
 
     def on_stick(self, msg):
-        dt = 1.0 / 20.0                      # Teleop publish rate (layout)
+        dt = 1.0 / 20.0                      # Teleop rate
         with self.lock:
             self.sp[0] = max(-self.max_roll, min(self.max_roll, self.sp[0] + msg.angular.x * self.roll_rate * dt))
             self.sp[1] = max(-self.max_pitch, min(self.max_pitch, self.sp[1] + msg.angular.y * self.pitch_rate * dt))
@@ -238,7 +200,6 @@ class PilotNode(Node):
         if max(abs(roll), abs(pitch)) > 0.2:
             self.take_over()
 
-    # ======================================================== MAVLink side
     def mode(self):
         if self.hb is None:
             return 'unknown'
@@ -249,7 +210,7 @@ class PilotNode(Node):
         return self.hb is not None and bool(self.hb.base_mode & M.MAV_MODE_FLAG_SAFETY_ARMED)
 
     def on_message(self, _mav, msg):
-        """mavutil hook: called for every received message."""
+        """mavutil hook for every received message."""
         kind = msg.get_type()
         if kind == 'HEARTBEAT' and msg.autopilot == M.MAV_AUTOPILOT_PX4:
             self.hb = msg
@@ -264,7 +225,7 @@ class PilotNode(Node):
         self.get_logger().info(f'connecting to PX4 on {self.url} ...')
         mav = mavutil.mavlink_connection(self.url, source_system=245)
         mav.message_hooks.append(self.on_message)
-        while self.running:          # PX4's own heartbeat (not QGC's, if it is forwarded)
+        while self.running:          # PX4's heartbeat, not QGC's
             hb = mav.recv_match(type='HEARTBEAT', blocking=True, timeout=1)
             if hb is not None and hb.autopilot == M.MAV_AUTOPILOT_PX4:
                 mav.target_system, mav.target_component = hb.get_srcSystem(), hb.get_srcComponent()
@@ -272,7 +233,7 @@ class PilotNode(Node):
         self.mav = mav
         for msg_id, hz in [(M.MAVLINK_MSG_ID_VFR_HUD, 10), (M.MAVLINK_MSG_ID_GLOBAL_POSITION_INT, 10)]:
             self.command(M.MAV_CMD_SET_MESSAGE_INTERVAL, msg_id, 1e6 / hz)
-        # Stick scaling of STABILIZED mode: roll = y * FW_MAN_R_MAX, pitch = -x * FW_MAN_P_MAX
+        # Stabilized: roll = y * FW_MAN_R_MAX, pitch = -x * FW_MAN_P_MAX
         self.set_param('FW_MAN_R_MAX', math.degrees(self.max_roll))
         self.set_param('FW_MAN_P_MAX', math.degrees(self.max_pitch))
         self.v_trim = self.get_param('FW_AIRSPD_TRIM', self.v_trim)
@@ -331,13 +292,12 @@ class PilotNode(Node):
                 return True
         return False
 
-    # ------------------------------------------------------------ the jobs
     def climb_out(self):
         """Arm and take off (PX4 Takeoff mode) to takeoff_altitude, if still on the ground."""
         if self.airborne():
             return
         self.set_param('MIS_TAKEOFF_ALT', self.takeoff_alt)
-        for _ in range(30):        # Takeoff mode at MIS_TAKEOFF_ALT (NaN = here), then arm
+        for _ in range(30):
             if self.command(M.MAV_CMD_NAV_TAKEOFF, 0, 0, 0, math.nan, math.nan, math.nan,
                             math.nan) == M.MAV_RESULT_ACCEPTED \
                     and self.command(M.MAV_CMD_COMPONENT_ARM_DISARM, 1) == M.MAV_RESULT_ACCEPTED:
@@ -372,7 +332,7 @@ class PilotNode(Node):
         self.job_takeoff()
 
     def job_altitude(self):
-        """Fly the current auto pattern again at the new height setpoint."""
+        """Fly the current pattern again at the new height."""
         if self.pattern == 'line':
             self.job_line()
         elif self.pattern == 'survey':
@@ -404,8 +364,7 @@ class PilotNode(Node):
                                f'{self.altitude:.0f} m')
 
     def fly_mission(self, points):
-        """Upload waypoints (lat, lon) at the height setpoint plus a jump back to the
-        first one (repeated), and start the mission."""
+        """Upload the waypoints plus a jump back to the first, and start."""
         alt = self.altitude
         items = [(M.MAV_FRAME_GLOBAL_RELATIVE_ALT_INT, M.MAV_CMD_NAV_WAYPOINT, (0, 0, 0, math.nan), p, alt)
                  for p in points]
@@ -425,8 +384,7 @@ class PilotNode(Node):
             self.mav.mav.mission_item_int_send(
                 self.mav.target_system, self.mav.target_component, msg.seq, frame, cmd, 0, 1,
                 p1, p2, p3, p4, int(lat * 1e7), int(lon * 1e7), z, M.MAV_MISSION_TYPE_MISSION)
-        # PX4 checks a new mission in the background: a start right after the upload
-        # is denied ("No valid mission") until that check is done
+        # PX4 denies the start until its background check of the new mission is done
         for _ in range(10):
             time.sleep(0.5)
             if self.command(M.MAV_CMD_MISSION_START, 0, 0) == M.MAV_RESULT_ACCEPTED:
@@ -442,7 +400,7 @@ class PilotNode(Node):
     def job_attitude(self):
         if not self.airborne():
             raise RuntimeError('take off first (/pilot/takeoff): attitude flight starts in the air')
-        self.pattern = None           # the stick flies now (pitch sets the climb)
+        self.pattern = None
         with self.lock:
             self.sp = [0.0, 0.0]
             self.pi.reset()
@@ -467,13 +425,13 @@ class PilotNode(Node):
                 self.want_attitude = False
             try:
                 getattr(self, f'job_{job}')()
-            except Exception as e:   # noqa: BLE001  (report and carry on)
+            except Exception as e:   # noqa: BLE001
                 self.get_logger().error(f'{job} failed: {e}')
             finally:
                 self.recovering = False
 
     def sender(self):
-        """MANUAL_CONTROL at a steady rate (PX4 needs it continuously as its 'RC')."""
+        """MANUAL_CONTROL at a steady rate: PX4's 'RC'."""
         ts = 1.0 / self.rate
         while self.running:
             time.sleep(ts)
@@ -484,15 +442,15 @@ class PilotNode(Node):
                 if self.joy is not None and now - self.joy[0] < 0.5:
                     self.sp = [self.joy[1] * self.max_roll, self.joy[2] * self.max_pitch]
                     yaw = self.joy[3]
-                elif self.joy is not None:           # joystick gone: centre the sticks once
+                elif self.joy is not None:           # joystick gone: centre once
                     self.sp, self.joy, yaw = [0.0, 0.0], None, 0.0
                 else:
                     yaw = self.rudder if now - self.t_rudder < 0.3 else 0.0
                 roll, pitch = self.sp
                 attitude = self.want_attitude and (self.mode() == 'ATTITUDE' or now - self.t_attitude < 3.0)
                 if attitude and self.airspeed < self.v_min:
-                    pitch = min(pitch, 0.0)          # stall protection: no nose-up when slow
-                pitch += self.pitch_trim             # stick 0 = level flight
+                    pitch = min(pitch, 0.0)          # stall protection
+                pitch += self.pitch_trim
                 if attitude and not math.isnan(self.airspeed):
                     self.throttle = self.pi.step(self.v_ref, self.airspeed, ts)
             if attitude and self.alt < self.min_alt and not self.recovering:
@@ -505,12 +463,10 @@ class PilotNode(Node):
                                              int(max(-1000, min(1000, y))), int(1000 * self.throttle),
                                              int(1000 * max(-1.0, min(1.0, yaw))), 0)
 
-    # --------------------------------------------------------------- outputs
     def publish(self):
         stamp = self.get_clock().now().to_msg()
         sp = Vector3Stamped()
         sp.header.stamp = stamp
-        # absolute attitude setpoint (what PX4 holds), comparable with the true attitude
         sp.vector.x, sp.vector.y = float(self.sp[0]), float(self.sp[1] + self.pitch_trim)
         sp.vector.z = float(self.throttle)
         self.pub_sp.publish(sp)
