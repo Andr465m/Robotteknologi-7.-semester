@@ -1,11 +1,4 @@
-"""Everything on the ROS side of the simulation (scripts/start.sh starts it once
-Gazebo runs):
-
-    gz bridge -> estimation (EKF, vision, nav, monitor) -> Foxglove bridge (ws://localhost:8765)
-    pilot (MAVLink to PX4: take-off, patterns, attitude flight with the Foxglove stick)
-
-    ros2 launch stereo_attitude sim.launch.py world:=teuge
-"""
+"""ROS side of the simulation (started by scripts/start.sh): bridge, estimation, pilot, Foxglove bridge."""
 import os
 
 from ament_index_python.packages import get_package_share_directory
@@ -28,7 +21,7 @@ def generate_launch_description():
                                                                             'estimation.launch.py'))),
         Node(package='stereo_attitude', executable='pilot', name='pilot', output='screen',
              emulate_tty=True, parameters=[params, {'use_sim_time': True}]),
-        # UDP only: the camera images do not fit in Docker's small shared memory
+        # UDP: the images do not fit in Docker's shared memory
         Node(package='foxglove_bridge', executable='foxglove_bridge', name='foxglove_bridge',
              output='screen', parameters=[{'port': 8765, 'use_sim_time': True}],
              additional_env={'FASTDDS_BUILTIN_TRANSPORTS': 'UDPv4'}),

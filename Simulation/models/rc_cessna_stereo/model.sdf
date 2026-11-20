@@ -48,22 +48,6 @@
           </contact>
         </surface>
       </collision>
-      <!-- <visual name='fuselodge_collision_visual'>
-        <pose>-.14 0 0 0 0 0</pose>
-        <geometry>
-          <box>
-            <size>0.65 .08 0.1</size>
-          </box>
-        </geometry>
-      </visual>
-      <visual name='wings_collision_visual'>
-        <pose>-0.01 0 0.07 0 0 0</pose>
-        <geometry>
-          <box>
-            <size>0.1 1.0 0.01</size>
-          </box>
-        </geometry>
-      </visual> -->
       <visual name='base_link_visual'>
         <pose>0.07 0 -0.08 0 0 0</pose>
         <geometry>
@@ -162,10 +146,6 @@
         <always_on>1</always_on>
         <update_rate>100</update_rate>
         <magnetometer>
-          <!-- TODO: update to fix units and coordinate system when we move past Harmonic -->
-          <!-- See https://github.com/gazebosim/gz-sim/pull/2460 -->
-          <!-- 3mgauss RMS: NOTE: noise is in tesla but sensor reports data in gauss -->
-          <!-- Noise modeled after IIS2MDC -->
           <x>
             <noise type="gaussian">
               <stddev>3e-7</stddev>
@@ -210,20 +190,6 @@
           <diffuse>0 0 0 1.0</diffuse>
         </material>
       </visual>
-      <!-- <sensor name="air_speed" type="air_speed">
-        <gz_frame_id>airspeed</gz_frame_id>
-        <always_on>1</always_on>
-        <update_rate>5.0</update_rate>
-        <enable_metrics>false</enable_metrics>
-        <air_speed>
-          <airspeed>
-            <noise type="gaussian">
-              <mean>0</mean>
-              <stddev>0.01</stddev>
-            </noise>
-          </airspeed>
-        </air_speed>
-      </sensor> -->
     </link>
     <joint name='airspeed_joint' type='fixed'>
       <child>airspeed</child>
@@ -259,14 +225,6 @@
           </friction>
         </surface>
       </collision>
-      <!-- <visual name='rotor_puller_collision_visual'>
-        <pose>0 0 0 0 -1.57079632679 0</pose>
-        <geometry>
-          <box>
-            <size>0.005 0.22 0.02</size>
-          </box>
-        </geometry>
-      </visual> -->
       <visual name='rotor_puller_visual'>
         <pose>0 0 0 0 0 -1.57079632679</pose>
         <geometry>
@@ -914,7 +872,7 @@
       <rotorVelocitySlowdownSim>10</rotorVelocitySlowdownSim>
       <motorType>velocity</motorType>
     </plugin>
-    <!-- Ground truth pose for evaluation: /model/rc_cessna_stereo_0/odometry -->
+    <!-- ground truth for the evaluation -->
     <plugin filename="gz-sim-odometry-publisher-system"
       name="gz::sim::systems::OdometryPublisher">
       <dimensions>3</dimensions>
@@ -922,11 +880,9 @@
     </plugin>
     <!-- Left Camera -->
     <link name="left_camera_link">
-      <!-- Under the left wing tip (the wing ends at y = 0.5), as far apart as
-           possible; lower wing skin at z = 0.064 (body.dae) -->
+      <!-- under the wing tip -->
       <pose>-0.05 0.48 0.06 0 1.5708 0</pose>
-      <!-- Without <inertial> SDF defaults to 1 kg / 1 kg m^2, which wrecks the
-           flight dynamics of the 1.5 kg plane. 20 g small camera. -->
+      <!-- without <inertial> SDF defaults to 1 kg -->
       <inertial>
         <mass>0.02</mass>
         <inertia>
@@ -934,10 +890,7 @@
           <iyy>1e-5</iyy><iyz>0</iyz><izz>1e-5</izz>
         </inertia>
       </inertial>
-      <!-- Marker for the GUI: red line from the camera along its optical axis
-           (link x), i.e. down in the plane frame. visibility_flags 2 + the
-           cameras' visibility_mask (all bits but 2) hide it from both stereo
-           cameras, so it is not in the images. -->
+      <!-- GUI marker of the optical axis, hidden from the cameras (visibility flags/mask) -->
       <visual name="left_camera_marker">
         <pose>0.1 0 0 0 1.5708 0</pose>
         <geometry>
@@ -953,8 +906,7 @@
         </material>
         <visibility_flags>2</visibility_flags>
       </visual>
-      <!-- 1080p at 10 Hz, 50 deg wide (f = 2059 px): at 3000 m the 4.6 m baseline gives
-           ~3 px disparity and the image covers 2.8 x 1.6 km (1.5 m per pixel) -->
+      <!-- f = 2059 px: ~3 px disparity at 3000 m with the 4.6 m baseline -->
       <sensor name="left_camera" type="camera">
         <always_on>1</always_on>
         <update_rate>10</update_rate>
@@ -967,8 +919,7 @@
           </image>
           <clip>
             <near>0.1</near>
-            <!-- x span in the scaled plane (make_plane.py): 9.6 km at 4.8 m, room
-                 for the 3000 m flight height -->
+            <!-- x span in the scaled plane -->
             <far>2000</far>
           </clip>
         </camera>
@@ -989,7 +940,6 @@
           <iyy>1e-5</iyy><iyz>0</iyz><izz>1e-5</izz>
         </inertia>
       </inertial>
-      <!-- Marker for the GUI: green line down the optical axis (see the left camera) -->
       <visual name="right_camera_marker">
         <pose>0.1 0 0 0 1.5708 0</pose>
         <geometry>
@@ -1017,8 +967,7 @@
           </image>
           <clip>
             <near>0.1</near>
-            <!-- x span in the scaled plane (make_plane.py): 9.6 km at 4.8 m, room
-                 for the 3000 m flight height -->
+            <!-- x span in the scaled plane -->
             <far>2000</far>
           </clip>
         </camera>

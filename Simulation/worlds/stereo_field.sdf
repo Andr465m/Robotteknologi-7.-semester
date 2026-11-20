@@ -1,12 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!--
-  Copy of the PX4 "default" world where the grey ground plane is replaced by
-  a large textured ground (model://stereo_field_ground), so the downward
-  stereo cameras see features to match.
-
-  No <plugin> tags on purpose: then Gazebo loads PX4's server.config
-  (physics, sensors, IMU, NavSat, ...), exactly as for the default world.
--->
+<!-- PX4's default world with a textured ground. No <plugin> tags: PX4's server.config is used. -->
 <sdf version="1.9">
   <world name="stereo_field">
     <physics type="ode">
@@ -28,13 +21,7 @@
       <uri>model://stereo_field_ground</uri>
     </include>
 
-    <!--
-      GUI: Gazebo's default layout, but the camera is controlled by our
-      FollowOrbit plugin (gz_plugins): it follows the Cessna, left
-      drag rotates around it and the scroll wheel zooms. Gazebo's own mouse
-      control (InteractiveViewControl) and PX4's fixed follow camera
-      (CameraTracking) are left out, as they would fight it.
-    -->
+    <!-- camera: our FollowOrbit plugin, so no InteractiveViewControl / CameraTracking -->
     <gui fullscreen="0">
       <plugin filename="MinimalScene" name="3D View">
         <gz-gui>

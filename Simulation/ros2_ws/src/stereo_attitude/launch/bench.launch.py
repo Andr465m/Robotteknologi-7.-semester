@@ -1,8 +1,6 @@
-"""Monte Carlo vision test (Section 5.4.7) on worlds/vision_bench.sdf.
+"""Vision Monte Carlo on worlds/vision_bench.sdf (scripts/run_bench.sh starts Gazebo).
 
-Start Gazebo first:  gz sim -r /workspace/Simulation/worlds/vision_bench.sdf   (-s: no window)
-Then:                ros2 launch stereo_attitude bench.launch.py samples:=200
-Options:             detector:=sift  image_noise:=10  min_alt:=10 max_alt:=120
+    ros2 launch stereo_attitude bench.launch.py samples:=200 detector:=sift|orb|klt image_noise:=10
 """
 import os
 
@@ -22,7 +20,7 @@ def generate_launch_description():
 
     return LaunchDescription([
         DeclareLaunchArgument('samples', default_value='200'),
-        DeclareLaunchArgument('detector', default_value='orb'),
+        DeclareLaunchArgument('detector', default_value='sift'),
         DeclareLaunchArgument('image_noise', default_value='0.0'),
         DeclareLaunchArgument('min_alt', default_value='20.0'),
         DeclareLaunchArgument('max_alt', default_value='50.0'),
@@ -41,5 +39,5 @@ def generate_launch_description():
                           'tag': ParameterValue([LaunchConfiguration('detector'), '_noise',
                                                  LaunchConfiguration('image_noise')], value_type=str),
                           'log_dir': log_dir}],
-             output='screen', emulate_tty=True, on_exit=Shutdown()),   # done -> stop all
+             output='screen', emulate_tty=True, on_exit=Shutdown()),
     ])

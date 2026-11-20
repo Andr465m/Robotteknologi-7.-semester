@@ -1,13 +1,5 @@
 #!/usr/bin/env python3
-"""Generate the ground texture for the stereo_field world.
-
-The default PX4 world has a uniform grey ground, on which no image features
-can be found. This script draws a random, feature-rich "landscape" texture
-(multi-scale noise + random shapes) that the stereo matcher can lock onto.
-
-One texture tile covers 100 m x 100 m of ground (see ground.obj), so with
-2048 px one texel is ~5 cm.
-
+"""Feature-rich random ground texture for the stereo_field world (100 m per tile).
 Usage: make_ground_texture.py <output.png>
 """
 import sys

@@ -1,5 +1,4 @@
-# Linux with an Intel or AMD GPU (Mesa): the render nodes in /dev/dri.
-# run.sh uses this file when /dev/dri exists and no NVIDIA toolkit is found.
+# Linux, Intel/AMD GPU (Mesa)
 services:
   px4:
     devices:

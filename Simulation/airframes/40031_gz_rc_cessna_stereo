@@ -47,16 +47,13 @@ param set-default FW_W_EN 1
 param set-default MIS_TAKEOFF_ALT 30
 
 param set-default NAV_ACC_RAD 15
-# No data-link-loss failsafe: lets the plane arm and fly without QGC
-# (otherwise arming is denied with "No connection to the GCS")
+# arm and fly without QGC
 param set-default NAV_DLL_ACT 0
-# No manual-control-loss failsafe in mission and auto modes (takeoff, hold,
-# loiter): a short QGC joystick dropout otherwise sends the plane home
+# no RC-loss failsafe in auto modes
 param set-default COM_RCL_EXCEPT 7
-# Allow missions without a landing (the "line" pattern loops forever)
+# looping missions without a landing
 param set-default MIS_TKO_LAND_REQ 0
-# Stick input only from MAVLink MANUAL_CONTROL: the pilot node (attitude flight
-# from Foxglove) is the plane's "RC transmitter"
+# sticks from MAVLink MANUAL_CONTROL (pilot node)
 param set-default COM_RC_IN_MODE 1
 
 param set-default RWTO_TKOFF 1

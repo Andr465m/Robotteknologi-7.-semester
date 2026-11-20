@@ -92,6 +92,42 @@ def test_plane_fit_rejects_outliers():
     assert fit.n_used <= 270
 
 
+def stereo_pair(roll, pitch, h, W=640, H=480, seed=0):
+    """Left: a low-contrast random texture (as a field from 1 km); right: the same
+    shifted by the disparity plane of a flat ground seen at roll/pitch (eq. 5.49)."""
+    import cv2
+    rng = np.random.default_rng(seed)
+    tex = cv2.GaussianBlur(rng.normal(0, 1, (H, W)).astype(np.float32), (0, 0), 2.0)
+    left = np.clip(100 + 12 * tex / tex.std(), 0, 255).astype(np.float32)
+    n = np.array([-math.sin(pitch), math.sin(roll) * math.cos(pitch), math.cos(roll) * math.cos(pitch)]) * B / h
+    u, v = np.meshgrid(np.arange(W) - W / 2, -(np.arange(H) - H / 2))
+    d = n[0] * v + n[1] * u + n[2] * F
+    map_x = (np.arange(W)[None, :] + d).astype(np.float32)
+    map_y = np.repeat(np.arange(H, dtype=np.float32)[:, None], W, axis=1)
+    right = cv2.remap(left, map_x, map_y, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REFLECT)
+    return left.astype(np.uint8), right.astype(np.uint8)
+
+
+def check_matcher(name, min_matches, tol_deg):
+    from stereo_attitude.disparity_plane import make_matcher
+    matcher = make_matcher(name)
+    for roll, pitch in [(0.0, 0.0), (0.3, 0.1), (-0.2, -0.15)]:
+        left, right = stereo_pair(roll, pitch, 30.0)
+        col, row, d = matcher.match(left, right)
+        assert len(d) > min_matches
+        fit = fit_disparity_plane(col - 320, -(row - 240), d, F, B, rng=np.random.default_rng(0))
+        assert abs(fit.roll - roll) < math.radians(tol_deg)
+        assert abs(fit.pitch - pitch) < math.radians(tol_deg)
+
+
+def test_sift_matcher_recovers_attitude_on_low_contrast_ground():
+    check_matcher('sift', 100, 0.5)
+
+
+def test_klt_matcher_recovers_attitude_on_low_contrast_ground():
+    check_matcher('klt', 200, 0.3)
+
+
 def test_mag_jacobian_matches_finite_differences():
     x = np.array([0.3, -0.2, 2.0, 0, 0, 0, 1.0, -2.0, 3.0])
     h, H = mag_model(x, M_NED)
@@ -195,7 +231,7 @@ def test_gyro_bias_step_does_not_lock_out_the_vision():
                           vision_max_rejects=vision_max_rejects)
         mag = lambda k: euler_to_rotmat(*att[k]).T @ M_NED + HARD_IRON + rng.normal(0, 0.3, 3)  # noqa: E731
         ekf.initialize(*att[0, :2], mag(0), HARD_IRON, 1.0)
-        bias, rejects, streak = np.radians([2.0, -1.6, 1.0]), 0, 0
+        bias, rejects = np.radians([2.0, -1.6, 1.0]), 0
         for k in range(1, len(t)):
             ekf.predict(rates[k] + (bias if t[k] > 50 else 0) + rng.normal(0, 3.4e-4, 3), dt)
             if k % 17 == 0 and not 50 < t[k] < 51.5:            # 1.5 s without vision at the step

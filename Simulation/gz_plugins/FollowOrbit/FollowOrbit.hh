@@ -1,11 +1,4 @@
-// Gazebo GUI plugin: the camera follows a model, and the mouse orbits
-// around it (left drag = rotate, scroll wheel = zoom).
-//
-// Gazebo's own follow mode locks the camera at a fixed offset, so mouse
-// orbiting is not possible there. This plugin places the camera every frame
-// on a sphere around the model instead:
-//   camera = model position + distance * (direction from azimuth/elevation)
-// and points it at the model.
+// Gazebo GUI plugin: the camera follows a model; left drag orbits, the scroll wheel zooms.
 #pragma once
 
 #include <mutex>

@@ -1,8 +1,4 @@
-"""Gazebo -> ROS 2 bridge with short, fixed ROS topic names.
-
-    ros2 launch stereo_attitude bridge.launch.py                       # PX4 flight
-    ros2 launch stereo_attitude bridge.launch.py world:=vision_bench model:=stereo_rig
-"""
+"""Gazebo -> ROS 2 bridge with fixed ROS topic names."""
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, OpaqueFunction
 from launch.substitutions import LaunchConfiguration
@@ -30,7 +26,6 @@ def bridge(context):
          'sensor_msgs/msg/MagneticField', 'gz.msgs.Magnetometer'),
         (f'{m}/base_link/sensor/air_pressure_sensor/air_pressure', '/baro/pressure',
          'sensor_msgs/msg/FluidPressure', 'gz.msgs.FluidPressure'),
-        # PX4's motor command (read only), for the throttle-dependent iron offset
         (f'/{model}/command/motor_speed', '/motor/speed',
          'actuator_msgs/msg/Actuators', 'gz.msgs.Actuators'),
         (f'/model/{model}/odometry', '/ground_truth/odom',

@@ -1,35 +1,12 @@
-"""GNSS-free dead reckoning with each attitude estimate, and the 2-D top view.
+"""Dead reckoning with each attitude estimate, p += R(estimate) v_b dt, and 2-D top views.
 
-Without GNSS the position comes from dead reckoning: a velocity measured in
-body axes is rotated into the world frame with the *estimated* attitude and
-integrated (forward Euler, Robot Mobility lecture 5; the constant-velocity
-prediction of the ARP tracking lecture):
+v_b is the true body-frame velocity (an ideal air-data / optical-flow sensor), so every
+difference between the tracks comes from the attitude. All tracks restart at the true
+position when the drift is switched on, or on /nav/reset.
 
-    p_k+1 = p_k + R(phi^, theta^, psi^) v_b dt                         (NED)
-
-The body velocity v_b stands for an air-data / optical-flow velocity sensor.
-In the sim it is the true body-frame displacement (no wind, no sensor error),
-so every difference between the tracks comes from the attitude alone. With the
-true attitude the track is the true path. An attitude error rotates v_b the
-wrong way, and the dead-reckoned track drifts off:
-
-    gyro only : the drifting gyro integrated without correction  -> drifting path
-    EKF       : gyro + stereo + magnetometer, drift mitigated     -> approximation of
-                                                                     the path without drift
-
-All tracks restart at the true position when the IMU drift is switched on, or
-on /nav/reset. The true path before the last restart is the "previous path".
-
-    sub  /ground_truth/odom          nav_msgs/Odometry (gz: ENU world, FLU body)
-    sub  /ekf/attitude, /gyro_only/attitude, /imu_drift/bias, /mag_iron/offset
-    pub  /nav/topdown/compressed     sensor_msgs/CompressedImage  top view, whole flight
-    pub  /nav/topdown_zoom/compressed                              top view around the plane
-    pub  /nav/path/{truth,previous,gyro_only,ekf}   nav_msgs/Path (gz world frame, ENU)
-    pub  /nav/error                  geometry_msgs/Vector3Stamped  x = gyro-only, y = EKF
-                                     horizontal position error [m], z = distance flown [m]
-    pub  /gyro_only/reset            std_msgs/Empty  (EKF node: gyro only := EKF attitude)
-    srv  /nav/reset                  std_srvs/Trigger
-    log  nav_<date>_<time>.csv in log_dir
+    pub /nav/topdown{,_zoom}/compressed, /nav/path/{truth,previous,gyro_only,ekf},
+        /nav/error (x gyro only, y EKF [m], z distance [m]), /gyro_only/reset
+    log nav_*.csv
 """
 import csv
 import math
@@ -48,7 +25,7 @@ from std_srvs.srv import Trigger
 
 from .frames import ENU_TO_NED, FLU_TO_FRD, euler_to_rotmat, quat_to_rotmat, rotmat_to_euler
 
-# BGR colours, as in the figures of scripts/evaluate.py
+# BGR
 BLACK, GREY, WHITE = (0, 0, 0), (190, 190, 190), (255, 255, 255)
 BLUE, ORANGE, GRID = (180, 119, 31), (14, 127, 255), (235, 235, 235)
 TRACKS = ('truth', 'gyro_only', 'ekf')
@@ -89,7 +66,6 @@ class TopView:
             y = self.px([0, n])[0, 1]
             cv2.line(img, (0, y), (self.size, y), GRID, 1)
             cv2.putText(img, f'{n:.0f}', (2, y - 2), cv2.FONT_HERSHEY_SIMPLEX, 0.35, GREY, 1, cv2.LINE_AA)
-        # scale bar and north arrow, bottom right
         bar = self.px([0, 0])[0, 0] - self.px([-step, 0])[0, 0]
         x1, y1 = self.size - 20, self.size - 30
         cv2.line(img, (x1 - bar, y1), (x1, y1), BLACK, 2)
@@ -116,10 +92,10 @@ class NavNode(Node):
     def __init__(self):
         super().__init__('nav')
         par = self.declare_parameter
-        self.spacing = par('track_spacing', 2.0).value          # [m] between stored track points
+        self.spacing = par('track_spacing', 2.0).value          # [m]
         self.size = par('image_size', 800).value                # [px]
-        self.zoom_width = par('zoom_width', 400.0).value        # [m] width of the zoomed view
-        self.min_width = par('min_width', 200.0).value          # [m] smallest width of the full view
+        self.zoom_width = par('zoom_width', 400.0).value        # [m]
+        self.min_width = par('min_width', 200.0).value          # [m]
         self.max_previous = par('max_previous_points', 20000).value
         log_dir = os.path.expanduser(par('log_dir', '~/stereo_attitude_logs').value)
         image_rate = par('image_rate', 2.0).value               # [Hz]
@@ -131,14 +107,14 @@ class NavNode(Node):
         self.log.writerow(['t', 'reset', 'drift_on', 'iron_on', 'true_e', 'true_n', 'true_u',
                            'gyro_e', 'gyro_n', 'ekf_e', 'ekf_n', 'err_gyro', 'err_ekf', 'distance'])
 
-        self.att = {'gyro_only': None, 'ekf': None}     # latest estimates (roll, pitch, yaw) NED
+        self.att = {'gyro_only': None, 'ekf': None}     # (roll, pitch, yaw)
         self.drift_on = self.iron_on = False
         self.frame = 'map'
-        self.last = None              # (t, p_ned, R_true) of the previous odometry sample
+        self.last = None              # (t, p_ned, R_true)
         self.true_yaw = 0.0
-        self.p = {}                   # current dead-reckoned position per track, NED [m]
-        self.tracks = {k: [] for k in TRACKS}     # stored points [E, N, U] since the reset
-        self.previous = []                        # true path before the reset [E, N, U]
+        self.p = {}                   # position per track, NED [m]
+        self.tracks = {k: [] for k in TRACKS}     # [E, N, U] since the reset
+        self.previous = []                        # true path before the reset
         self.distance = 0.0
         self.resets = 0
         self.t_reset = None
@@ -162,19 +138,18 @@ class NavNode(Node):
         self.create_timer(1.0, self.publish_paths)
         self.get_logger().info(f'dead reckoning: logging to {self.log_path}')
 
-    # ---------------------------------------------------------------- inputs
     def keep(self, track):
         def callback(msg):
             first = self.att[track] is None
             self.att[track] = (msg.vector.x, msg.vector.y, msg.vector.z)
             if first and track == 'ekf':
-                self.reset_pending = True        # start the tracks once the EKF runs
+                self.reset_pending = True
         return callback
 
     def on_drift(self, msg):
         on = any(abs(b) > 0 for b in (msg.vector.x, msg.vector.y, msg.vector.z))
         if on and not self.drift_on:
-            self.reset_pending = True            # drift switched on: new tracks from here
+            self.reset_pending = True
         self.drift_on = on
 
     def on_iron(self, msg):
@@ -200,7 +175,6 @@ class NavNode(Node):
         self.pub_gyro_reset.publish(Empty())
         self.get_logger().info(f'tracks restarted (#{self.resets}): drift {"ON" if self.drift_on else "OFF"}')
 
-    # ------------------------------------------------------- dead reckoning
     def on_odom(self, msg):
         self.frame = msg.header.frame_id or self.frame
         t = msg.header.stamp.sec + 1e-9 * msg.header.stamp.nanosec
@@ -215,7 +189,7 @@ class NavNode(Node):
         if last is None or not self.p or not 0 < t - last[0] < 1.0:
             return
 
-        # The velocity sensor: body-frame displacement since the last sample
+        # ideal velocity sensor: body-frame displacement since the last sample
         dp_body = last[2].T @ (p_ned - last[1])
         self.p['truth'] = p_ned
         for track in ('gyro_only', 'ekf'):
@@ -229,7 +203,7 @@ class NavNode(Node):
                 self.tracks[track].append([self.p[track][1], self.p[track][0], u])
 
         self.n_odom += 1
-        if self.n_odom % 5 == 0:        # 10 Hz of the 50 Hz odometry
+        if self.n_odom % 5 == 0:        # 10 Hz
             err = {k: math.hypot(*(self.p[k] - p_ned)[:2]) for k in ('gyro_only', 'ekf')}
             out = Vector3Stamped()
             out.header = msg.header
@@ -241,7 +215,6 @@ class NavNode(Node):
                                f'{e[1]:.2f}', f'{e[0]:.2f}', f'{err["gyro_only"]:.2f}',
                                f'{err["ekf"]:.2f}', f'{self.distance:.1f}'])
 
-    # --------------------------------------------------------------- outputs
     def publish_paths(self):
         self.log_file.flush()
         stamp = self.get_clock().now().to_msg()
@@ -292,7 +265,6 @@ class NavNode(Node):
                 view.plane(img, now[track], self.att[track][2], COLOURS[track])
         view.plane(img, now['truth'], self.true_yaw, BLACK)
 
-        # legend with the current errors
         err = {k: math.hypot(*(now[k] - now['truth'])) for k in ('gyro_only', 'ekf')}
         dt = (self.last[0] - self.t_reset) if self.last and self.t_reset is not None else 0.0
         lines = [(f'Top view ({title}), x East / y North [m]', BLACK),

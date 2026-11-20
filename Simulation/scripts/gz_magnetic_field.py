@@ -1,14 +1,6 @@
 #!/usr/bin/env python3
-"""The Earth magnetic field exactly as Gazebo's magnetometer computes it.
-
-gz-sim 8 ignores <magnetic_field> in the world file. It looks the field up
-from the world's latitude/longitude in its own coarse table (10 deg grid,
-whole degrees / centi-gauss, an old WMM), see Magnetometer.cc in gz-sim.
-The tables and the lookup below are copied from there (Apache-2.0), so the
-EKF's field model matches the simulated sensor. At the PX4 default site
-(Zurich) this gives NED (21.6, 1.0, 42.9) uT, the value measured in the sim.
-
-Usage: gz_magnetic_field.py <lat_deg> <lon_deg>
+"""Earth field as Gazebo's magnetometer computes it (gz-sim ignores <magnetic_field>): the
+table and lookup of gz-sim's Magnetometer.cc (Apache-2.0). Usage: gz_magnetic_field.py <lat> <lon>
 """
 import math
 import sys

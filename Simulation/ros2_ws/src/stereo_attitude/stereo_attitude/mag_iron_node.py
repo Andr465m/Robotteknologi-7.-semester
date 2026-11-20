@@ -1,23 +1,9 @@
-"""Magnetometer front end with an "iron switch".
+"""Gazebo magnetometer -> FRD, plus a switchable iron offset for the estimator:
 
-Takes the Gazebo magnetometer (FLU body frame, tesla), converts it to FRD and,
-when the iron offset is switched on, adds what a real airframe adds:
+    b_m = hard_iron + motor_offset * (w / w_max)^2      (motor current ~ torque ~ w^2)
 
-    b_m = hard_iron + motor_offset * (w / w_max)^2
-
-hard_iron is a constant body-fixed field (magnets, steel screws). The motor
-part comes from the current in the motor and ESC wires: current ~ propeller
-torque ~ w^2, so it is largest at full throttle. This is the magnetometer the
-estimator sees. PX4 keeps flying on its own, clean magnetometer.
-
-    sub  /mag/raw           sensor_msgs/MagneticField  (from the gz bridge)
-    sub  /motor/speed       actuator_msgs/Actuators    PX4's motor command [rad/s]
-    pub  /mag/field         sensor_msgs/MagneticField  FRD [T], with the iron offset
-    pub  /mag_iron/offset   geometry_msgs/Vector3Stamped   true offset b_m [uT]
-    pub  /motor/throttle    std_msgs/Float64           w / w_max
-    srv  /mag_iron/enable   std_srvs/SetBool           the switch
-
-Switch off:  ros2 service call /mag_iron/enable std_srvs/srv/SetBool "{data: false}"
+    sub /mag/raw, /motor/speed   pub /mag/field, /mag_iron/offset (true b_m), /motor/throttle
+    srv /mag_iron/enable
 """
 import numpy as np
 import rclpy
@@ -48,8 +34,6 @@ class MagIronNode(Node):
         self.pub_offset = self.create_publisher(Vector3Stamped, 'mag_iron/offset', 10)
         self.pub_throttle = self.create_publisher(Float64, 'motor/throttle', 10)
         self.create_service(SetBool, 'mag_iron/enable', self.on_switch)
-        self.get_logger().info(f'iron offset is {"ON" if self.enabled else "OFF"}: hard iron '
-                               f'{self.hard_iron} uT + motor {self.motor_offset} uT at full throttle')
 
     def on_switch(self, request, response):
         self.enabled = request.data
@@ -63,7 +47,6 @@ class MagIronNode(Node):
             self.throttle = min(1.0, abs(msg.velocity[0]) / self.max_motor_speed)
 
     def offset(self):
-        """Current iron offset in body axes (FRD) [uT]."""
         if not self.enabled:
             return np.zeros(3)
         return self.hard_iron + self.motor_offset * self.throttle ** 2

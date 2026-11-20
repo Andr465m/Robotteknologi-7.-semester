@@ -1,12 +1,5 @@
-"""The estimation stack (Figure 5.10), GNSS-free:
-
-    imu_drift  -> attitude_ekf <- stereo_vision
-    mag_iron   ->      |       <- barometer (bridge)
-                    monitor  (ground truth, errors, CSV log)
-                    nav      (dead reckoning with each estimate, 2-D top view)
-
-Needs the bridge (bridge.launch.py). sim.launch.py starts both.
-"""
+"""Estimation stack: imu_drift, mag_iron, stereo_vision, attitude_ekf, monitor, nav.
+Loads params.yaml, then the generated plane.yaml and world_<world>.yaml."""
 import os
 
 from ament_index_python.packages import get_package_share_directory
@@ -17,8 +10,6 @@ from launch_ros.actions import Node
 def generate_launch_description():
     config = os.path.join(get_package_share_directory('stereo_attitude'), 'config')
     params = [os.path.join(config, 'params.yaml')]
-    # Generated overrides: the plane (baseline, scripts/make_plane.py) and the
-    # site of a generated world (Earth field, scripts/make_terrain.py)
     world = 'world_%s.yaml' % os.environ.get('PX4_GZ_WORLD', 'stereo_field')
     for name in ('plane.yaml', world):
         if os.path.exists(os.path.join(config, name)):
