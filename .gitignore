@@ -27,6 +27,16 @@ Simulation/models/*_terrain/materials/
 Simulation/logs/*
 !Simulation/logs/example_*.png
 
+# The two SIFT experiments are kept, without the large raw data: rosbags, the bag
+# extract and the 50 Hz run logs (~45 MB each)
+!Simulation/logs/experiments/
+Simulation/logs/experiments/*
+!Simulation/logs/experiments/20261119_125259 FULL SIFT/
+!Simulation/logs/experiments/20261119_155643 SIFT W BAG/
+Simulation/logs/experiments/**/*.mcap
+Simulation/logs/experiments/**/*.npz
+Simulation/logs/experiments/**/run_*.csv
+
 # Raspberry Pi: virtual environment and camera captures
 Physical_setup/.venv/
 Physical_setup/captures/

@@ -1,0 +1,301 @@
+{
+ "meta": {
+  "world": "aau",
+  "altitude_m": 2000.0,
+  "distance_km": 40.0,
+  "pattern": "survey",
+  "survey_width_m": 8000.0,
+  "survey_spacing_m": 1000.0,
+  "ground_s": 30.0,
+  "plane_span_m": 4.8,
+  "speed_factor": 2.0,
+  "started": "2026-11-19 12:12:47",
+  "phases_csv": "phases_20261119_121246.csv",
+  "completed": true,
+  "pattern_distance_km": 40.0,
+  "sim_duration_s": 1445.1,
+  "wall_duration_s": 1072.6,
+  "achieved_speed": 1.35,
+  "finished": "2026-11-19 12:31:04"
+ },
+ "phases": [
+  {
+   "phase": "C",
+   "name": "climb",
+   "duration_s": 299.72,
+   "height_m": 981.1526484765845,
+   "drift_on": true,
+   "vision_rate_hz": 2.0018684105164817,
+   "nis_mean": 1.6490554667980564,
+   "nis_rejected": 0.034782608695652174,
+   "ekf_roll": {
+    "rmse": 0.7477349867505336,
+    "mean": 0.005804165380997938,
+    "max": 3.007712410017291,
+    "n": 14987
+   },
+   "gyro_roll": {
+    "rmse": 7.211398474429252,
+    "mean": -2.974986931913246,
+    "max": 13.47140998010235,
+    "n": 14986
+   },
+   "ekf_pitch": {
+    "rmse": 0.6625748326861556,
+    "mean": 0.16338006346118555,
+    "max": 2.0748450872005435,
+    "n": 14987
+   },
+   "gyro_pitch": {
+    "rmse": 7.119736296319787,
+    "mean": -2.5061673513292457,
+    "max": 12.112993033551646,
+    "n": 14986
+   },
+   "ekf_yaw": {
+    "rmse": 2.880146961985935,
+    "mean": -1.226730529072929,
+    "max": 20.843064220401004,
+    "n": 14987
+   },
+   "gyro_yaw": {
+    "rmse": 23.1988107304874,
+    "mean": -23.12774666114514,
+    "max": 26.57793930862337,
+    "n": 14986
+   },
+   "vis_roll": {
+    "rmse": 0.9855969263846797,
+    "mean": -0.2004255285946806,
+    "max": 4.245713404725734,
+    "n": 600
+   },
+   "vis_pitch": {
+    "rmse": 1.1586011740298554,
+    "mean": 0.021766174344931766,
+    "max": 7.393278473064413,
+    "n": 600
+   },
+   "gyro_bias_deg_s": [
+    0.227,
+    0.282,
+    0.081
+   ]
+  },
+  {
+   "phase": "P",
+   "name": "pattern",
+   "duration_s": 1089.848,
+   "height_m": 1997.3901678969612,
+   "drift_on": true,
+   "vision_rate_hz": 1.9800926367713663,
+   "nis_mean": 1.621636830776938,
+   "nis_rejected": 0.0036363636363636364,
+   "ekf_roll": {
+    "rmse": 0.8472062287404533,
+    "mean": -0.015619183865789036,
+    "max": 2.0970356982393525,
+    "n": 54492
+   },
+   "gyro_roll": {
+    "rmse": 24.16662537042969,
+    "mean": 7.353096298308204,
+    "max": 59.72733387275136,
+    "n": 54492
+   },
+   "ekf_pitch": {
+    "rmse": 1.0878709559350503,
+    "mean": -0.030460344874487948,
+    "max": 3.2358655120043807,
+    "n": 54492
+   },
+   "gyro_pitch": {
+    "rmse": 23.142037696162188,
+    "mean": 1.9065615358049441,
+    "max": 58.461616553120706,
+    "n": 54492
+   },
+   "ekf_yaw": {
+    "rmse": 3.5781004953335294,
+    "mean": 1.0642698735100546,
+    "max": 10.781472531012838,
+    "n": 54492
+   },
+   "gyro_yaw": {
+    "rmse": 73.75307821827651,
+    "mean": -57.7886843859928,
+    "max": 155.68063216253609,
+    "n": 54492
+   },
+   "vis_roll": {
+    "rmse": 0.9576843616297049,
+    "mean": -0.006503954972433764,
+    "max": 2.7725044764371205,
+    "n": 2158
+   },
+   "vis_pitch": {
+    "rmse": 1.0975271004470695,
+    "mean": -0.03175258525633409,
+    "max": 3.857014830929586,
+    "n": 2158
+   },
+   "gyro_bias_deg_s": [
+    0.188,
+    0.171,
+    0.108
+   ]
+  }
+ ],
+ "dead_reckoning": [
+  {
+   "reset": 1,
+   "duration_s": 299.7,
+   "distance_km": 10.1688,
+   "drift_on": true,
+   "gyro": {
+    "at_60s": 267.06,
+    "at_120s": 319.21000000000004,
+    "end": 102.67,
+    "end_pct": 1.009656990008654
+   },
+   "ekf": {
+    "at_60s": 60.3,
+    "at_120s": 83.03,
+    "end": 137.7,
+    "end_pct": 1.3541420816615528
+   }
+  },
+  {
+   "reset": 2,
+   "duration_s": 1096.3799999999999,
+   "distance_km": 40.075199999999995,
+   "drift_on": true,
+   "gyro": {
+    "at_60s": 51.39,
+    "at_120s": 381.13,
+    "end": 7122.91,
+    "end_pct": 17.77386014293129
+   },
+   "ekf": {
+    "at_60s": 52.54,
+    "at_120s": 73.62,
+    "end": 406.97,
+    "end_pct": 1.0155158302391505
+   }
+  }
+ ],
+ "height_bins": [
+  {
+   "height_m": 245.06630732437984,
+   "n_vision": 125,
+   "vis_roll": 1.5490193115266147,
+   "vis_pitch": 1.9201292769570255,
+   "ekf_roll": 0.9999176926336119,
+   "ekf_pitch": 0.9100932945829029
+  },
+  {
+   "height_m": 479.5626326957944,
+   "n_vision": 73,
+   "vis_roll": 0.5744309008694338,
+   "vis_pitch": 1.109907326951573,
+   "ekf_roll": 0.5170355035401956,
+   "ekf_pitch": 0.600545071253138
+  },
+  {
+   "height_m": 714.058958067209,
+   "n_vision": 70,
+   "vis_roll": 0.8194403528323082,
+   "vis_pitch": 0.8168633672898935,
+   "ekf_roll": 0.8069756458494266,
+   "ekf_pitch": 0.6403112752296265
+  },
+  {
+   "height_m": 948.5552834386235,
+   "n_vision": 69,
+   "vis_roll": 0.8542101885992319,
+   "vis_pitch": 0.8077891351490133,
+   "ekf_roll": 0.757033361120434,
+   "ekf_pitch": 0.6892941428856354
+  },
+  {
+   "height_m": 1183.051608810038,
+   "n_vision": 71,
+   "vis_roll": 0.7530106767979913,
+   "vis_pitch": 0.6636154588490578,
+   "ekf_roll": 0.676430005717123,
+   "ekf_pitch": 0.45875663557773827
+  },
+  {
+   "height_m": 1417.5479341814525,
+   "n_vision": 67,
+   "vis_roll": 0.8668277949196205,
+   "vis_pitch": 1.007768543366881,
+   "ekf_roll": 0.6435030261993455,
+   "ekf_pitch": 0.628068295685012
+  },
+  {
+   "height_m": 1652.044259552867,
+   "n_vision": 68,
+   "vis_roll": 0.8134534735995492,
+   "vis_pitch": 0.5038209132294937,
+   "ekf_roll": 0.7229538177605648,
+   "ekf_pitch": 0.4152742465699953
+  },
+  {
+   "height_m": 1886.5405849242816,
+   "n_vision": 2227,
+   "vis_roll": 0.9491076019372172,
+   "vis_pitch": 1.0910488856556917,
+   "ekf_roll": 0.8477744564781087,
+   "ekf_pitch": 1.0778845271320883
+  }
+ ],
+ "outage": null,
+ "requirements": [
+  {
+   "id": "1, 2",
+   "name": "IMU-only roll",
+   "measured": "RMSE 24.2 deg, max 59.7 deg with an injected roll-rate bias of 0.19 deg/s (11 deg/min)"
+  },
+  {
+   "id": "3",
+   "name": "Visual roll",
+   "measured": "RMSE 0.96 deg in flight"
+  },
+  {
+   "id": "4, 6",
+   "name": "Fused (EKF) roll",
+   "measured": "RMSE 0.83 deg, max 3.01 deg"
+  },
+  {
+   "id": "5",
+   "name": "Feature accuracy",
+   "measured": "disparity residual of the inliers 0.11 px (median)"
+  },
+  {
+   "id": "9",
+   "name": "Vision update rate",
+   "measured": "2.0 Hz measured (camera 10 Hz), fused at 0.8 Hz"
+  },
+  {
+   "id": "11",
+   "name": "Altitude range",
+   "measured": "128-2004 m flown (error per height: report/error_vs_height)"
+  },
+  {
+   "id": "12",
+   "name": "Processing time",
+   "measured": "329 ms mean, 415 ms p95 per stereo pair, 100 ms between frames"
+  },
+  {
+   "id": "13",
+   "name": "Reject invalid measurements",
+   "measured": "NIS gate 99 % (chi2, 2 dof): 1.1 % of the fused frames rejected"
+  },
+  {
+   "id": "14",
+   "name": "Output for flight control",
+   "measured": "EKF at 250 Hz, published at 50 Hz"
+  }
+ ]
+}

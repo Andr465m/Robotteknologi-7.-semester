@@ -1,0 +1,19 @@
+{
+ "world": "aau",
+ "altitude_m": 2000.0,
+ "distance_km": 40.0,
+ "pattern": "survey",
+ "survey_width_m": 8000.0,
+ "survey_spacing_m": 1000.0,
+ "ground_s": 30.0,
+ "plane_span_m": 4.8,
+ "speed_factor": 2.0,
+ "started": "2026-11-19 12:12:47",
+ "phases_csv": "phases_20261119_121246.csv",
+ "completed": true,
+ "pattern_distance_km": 40.0,
+ "sim_duration_s": 1445.1,
+ "wall_duration_s": 1072.6,
+ "achieved_speed": 1.35,
+ "finished": "2026-11-19 12:31:04"
+}

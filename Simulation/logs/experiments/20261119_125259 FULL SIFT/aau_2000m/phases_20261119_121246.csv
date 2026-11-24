@@ -1,0 +1,4 @@
+phase,name,t_start,t_end
+G,ground,3.500,33.652
+C,climb,33.700,358.500
+P,pattern,358.600,1448.480
