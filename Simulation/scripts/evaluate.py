@@ -520,6 +520,47 @@ def run_summary(folder):
             'dr_distance_km': dr['distance_km'] if dr else math.nan, 'speed': meta.get('achieved_speed', math.nan)}
 
 
+def fig_experiments_yaw(s, root):
+    """Yaw RMSE against height; no vision curve, since the plane fit only measures roll and pitch."""
+    worlds = list(dict.fromkeys(s.world))
+    markers = dict(zip(worlds, 'osD^'))
+    style()
+    fig, ax = plt.subplots(figsize=(5, 4))
+    for w in worlds:
+        g = s[s.world == w]
+        for key, colour, label in (('gyro', GYRO, 'gyro only'), ('ekf', EKF, 'EKF')):
+            ax.plot(g.height_m, g[f'{key}_yaw'], marker=markers[w], color=colour, ls='-' if w == worlds[0] else '--',
+                    label=f'{label}, {MAP_NAMES.get(w, w)}')
+    ax.set_yscale('log')
+    ax.set_xlabel('flight height [m]')
+    ax.set_ylabel('RMSE over the pattern [deg]')
+    ax.set_title('yaw', loc='left')
+    ax.legend(fontsize=8, loc='center left', bbox_to_anchor=(1.0, 0.5))
+    save(fig, os.path.join(root, 'report'), 'experiments_rmse_yaw')
+
+
+def fig_paper_rmse(s, root, axis):
+    """Single-column RMSE of one axis against height (vision measures no yaw)."""
+    worlds = list(dict.fromkeys(s.world))
+    markers = dict(zip(worlds, 'osD^'))
+    style(paper=True)
+    fig, ax = plt.subplots(figsize=(3.5, 2.4))
+    for w in worlds:
+        g = s[s.world == w]
+        for key, colour, label in (('gyro', GYRO, 'gyro only'), ('vis', VISION, 'vision'), ('ekf', EKF, 'EKF')):
+            if f'{key}_{axis}' in g:
+                ax.plot(g.height_m, g[f'{key}_{axis}'], marker=markers[w], ms=4, color=colour,
+                        ls='-' if w == worlds[0] else '--', label=label if w == worlds[0] else None)
+    for w in worlds:
+        ax.plot([], [], marker=markers[w], color='#52514e', ls='-' if w == worlds[0] else '--', label=MAP_NAMES.get(w, w))
+    ax.set_yscale('log')
+    ax.set_xlabel('flight height [m]')
+    ax.set_ylabel(f'{axis} RMSE [deg]')
+    ax.legend(ncol=2, fontsize=6.5)
+    fig.tight_layout(pad=0.3)
+    save(fig, os.path.join(root, 'paper'), f'{axis}_rmse_vs_height')
+
+
 def summary(root):
     rows = []
     for folder in sorted(glob.glob(os.path.join(root, '*', ''))):
@@ -563,22 +604,10 @@ def summary(root):
     axes[0].set_ylabel('RMSE over the pattern [deg]')
     axes[1].legend(fontsize=8, loc='center left', bbox_to_anchor=(1.0, 0.5))
     save(fig, os.path.join(root, 'report'), 'experiments_rmse')
+    fig_experiments_yaw(s, root)
 
-    style(paper=True)
-    fig, ax = plt.subplots(figsize=(3.5, 2.4))
-    for w in worlds:
-        g = s[s.world == w]
-        for key, colour, label in (('gyro', GYRO, 'gyro only'), ('vis', VISION, 'vision'), ('ekf', EKF, 'EKF')):
-            ax.plot(g.height_m, g[f'{key}_roll'], marker=markers[w], ms=4, color=colour,
-                    ls='-' if w == worlds[0] else '--', label=label if w == worlds[0] else None)
-    for w in worlds:
-        ax.plot([], [], marker=markers[w], color='#52514e', ls='-' if w == worlds[0] else '--', label=MAP_NAMES.get(w, w))
-    ax.set_yscale('log')
-    ax.set_xlabel('flight height [m]')
-    ax.set_ylabel('roll RMSE [deg]')
-    ax.legend(ncol=2, fontsize=6.5)
-    fig.tight_layout(pad=0.3)
-    save(fig, os.path.join(root, 'paper'), 'roll_rmse_vs_height')
+    for axis in ('roll', 'pitch', 'yaw'):
+        fig_paper_rmse(s, root, axis)
     print(f'written to {root}')
 
 
