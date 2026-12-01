@@ -1,0 +1,98 @@
+{
+  "args": {
+    "sweep": 20.0,
+    "cycles": 5,
+    "speed": null,
+    "dwell": 1.0,
+    "duration": 0,
+    "no_motor": false,
+    "dry_run": false,
+    "live": false,
+    "note": ""
+  },
+  "config": {
+    "stepper": {
+      "i2c_bus": 1,
+      "i2c_address": 15,
+      "full_steps_per_rev": 200,
+      "microsteps": 1,
+      "gear_ratio": 5.0,
+      "max_speed_deg_s": 20.0,
+      "accel_deg_s2": 40.0,
+      "min_angle_deg": -45.0,
+      "max_angle_deg": 45.0
+    },
+    "camera": {
+      "server_index": 0,
+      "client_index": 1,
+      "size": [
+        1536,
+        864
+      ],
+      "sensor_size": [
+        2304,
+        1296
+      ],
+      "framerate": 10.0,
+      "exposure_us": 3000,
+      "analogue_gain": 5.0,
+      "lens_position": 1.1,
+      "awb_gains": [
+        1.8,
+        1.6
+      ],
+      "use_sync": true,
+      "sync_frames": 20,
+      "sync_timeout_s": 5.0,
+      "max_pair_offset_us": 1000.0,
+      "rotate180": [
+        false,
+        false
+      ],
+      "rotate90_cw": 0
+    },
+    "record": {
+      "data_dir": "/home/rob7/Robotteknologi-7.-semester/Physical_setup/data",
+      "image_format": "png",
+      "save_gray": true,
+      "jpeg_quality": 95,
+      "writer_threads": 3,
+      "queue_size": 100
+    },
+    "vision": {
+      "calibration_file": "/home/rob7/Robotteknologi-7.-semester/Physical_setup/calibration/stereo.npz",
+      "detector": "sift",
+      "max_corners": 600,
+      "sift_contrast": 0.01,
+      "corner_quality": 0.01,
+      "min_corner_distance_px": 15,
+      "matcher": "ncc",
+      "ncc_half_window": 7,
+      "ncc_search_px": 40,
+      "ncc_search_global_px": 120,
+      "ncc_min_score": 0.6,
+      "ncc_uniqueness": 0.03,
+      "ncc_min_contrast": 4.0,
+      "lk_refine": false,
+      "lk_window_px": 21,
+      "lk_levels": 4,
+      "lk_refine_levels": 1,
+      "fb_max_px": 0.5,
+      "epipolar_tol_px": 1.5,
+      "min_disparity_px": 0.2,
+      "max_disparity_px": 1000.0,
+      "orb_features": 2000,
+      "min_features": 20,
+      "ransac_iters": 200,
+      "ransac_thresh_px": 0.75,
+      "min_sigma_d_px": 0.05,
+      "R_floor_deg": [
+        0.0,
+        0.0
+      ],
+      "rig_axis": "roll",
+      "ransac_reproj_px": 1.0
+    }
+  },
+  "start_ns": 1467478163566
+}
