@@ -21,6 +21,22 @@ from pathlib import Path
 import numpy as np
 
 
+MIN_PAUSE_S = 0.2                     # a longer gap between two steps is a pause
+
+
+def _hold_during_pauses(t_ns: np.ndarray, deg: np.ndarray):
+    """Older logs have no row at the start of a move, only after its first step. Add one,
+    a normal step time before that step, so the angle stays constant during a pause."""
+    dt = np.diff(t_ns)
+    moved = np.diff(deg) != 0
+    if not moved.any():
+        return t_ns, deg
+    step_ns = int(np.median(dt[moved]))
+    k = np.flatnonzero(moved & (dt > max(3 * step_ns, MIN_PAUSE_S * 1e9)))
+    return (np.insert(t_ns, k + 1, t_ns[k + 1] - step_ns),
+            np.insert(deg, k + 1, deg[k]))
+
+
 class GroundTruth:
     def __init__(self, stepper_csv: str | Path):
         t, s, dps = [], [], []
@@ -34,6 +50,7 @@ class GroundTruth:
         order = np.argsort(np.asarray(t, dtype=np.int64), kind="stable")
         self.t_ns = np.asarray(t, dtype=np.int64)[order]
         self.deg = (np.asarray(s, dtype=np.float64) * np.asarray(dps))[order]
+        self.t_ns, self.deg = _hold_during_pauses(self.t_ns, self.deg)
         self._t0 = self.t_ns[0]
         self._t = (self.t_ns - self._t0).astype(np.float64)
 

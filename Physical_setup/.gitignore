@@ -5,3 +5,5 @@ data/
 calibration/images/
 test_cam*.png
 *.h264
+calibration/intrinsic_cam*/
+calibration/images_old_*/

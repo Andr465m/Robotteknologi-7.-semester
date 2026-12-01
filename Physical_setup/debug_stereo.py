@@ -19,7 +19,7 @@ import cv2
 import numpy as np
 
 from config import CONFIG
-from vision import (StereoCalibration, rectify_left_right, match_stereo,
+from vision import (StereoCalibration, rectify_left_right, match_stereo, detect_points,
                     measure_from_features, _coarse_matches, ransac_plane, _to_uv,
                     global_disparity, disparity_prior)
 
@@ -181,9 +181,8 @@ def main():
         print("  (give --height to check the overlap)")
 
     print("\nMATCHING STEPS")
-    pts = cv2.goodFeaturesToTrack(left, cfg.max_corners, cfg.corner_quality,
-                                  cfg.min_corner_distance_px, blockSize=7)
-    print(f"  1. corners in left image:            {0 if pts is None else len(pts)}")
+    pts = detect_points(left, cfg)
+    print(f"  1. {cfg.detector} features in left image: {len(pts)}")
     orb = cv2.ORB_create(nfeatures=cfg.orb_features)
     kl, dl = orb.detectAndCompute(left, None)
     kr, dr = orb.detectAndCompute(right, None)

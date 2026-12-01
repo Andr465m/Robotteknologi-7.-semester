@@ -24,7 +24,7 @@ class StepperConfig:
     # Motor specifications
     full_steps_per_rev: int = 200  # Assumes 1.8 degrees per step
     microsteps: int = 1            # Grove fine mode; no microstepping
-    gear_ratio: float = 1.0        # Motor revolutions per platform revolution
+    gear_ratio: float = 5.0        # 5:1 reduction: motor revolutions per platform revolution
 
     # Movement settings
     max_speed_deg_s: float = 20.0
@@ -55,8 +55,8 @@ class CameraConfig:
     sensor_size: tuple[int, int] = (2304, 1296)   # full sensor (2x2 binned); 1536x864 alone is a crop
     framerate: float = 10.0
     exposure_us: int = 3000             # short = less motion blur; add light if dark
-    analogue_gain: float = 4.0
-    lens_position: float = 1.3          # dioptres = 1 / distance_m (1.3 -> 0.76 m)
+    analogue_gain: float = 5.0
+    lens_position: float = 1.1          # dioptres = 1 / distance_m (1.3 -> 0.76 m)
     awb_gains: tuple[float, float] | None = (1.8, 1.6)  # None = auto white balance
     use_sync: bool = True
     sync_frames: int = 20               # frames the server waits before "sync ready"
@@ -85,8 +85,10 @@ class VisionConfig:
     calibration_file: Path = ROOT / "calibration" / "stereo.npz"
 
     # --- Stereo detection and matching (vision.match_stereo) ---
-    max_corners: int = 600              # corners detected in the rectified left image
-    corner_quality: float = 0.01
+    detector: str = "sift"              # "sift" (DoG keypoints) or "shi_tomasi" (corners)
+    max_corners: int = 600              # features detected in the rectified left image
+    sift_contrast: float = 0.01         # SIFT contrastThreshold: lower = more, weaker keypoints
+    corner_quality: float = 0.01        # Shi-Tomasi only: fraction of the strongest corner
     min_corner_distance_px: int = 15    # spreads features over the image
     matcher: str = "ncc"                # "ncc": 1-D search along the row + sub-pixel refine
                                            # "lk": free 2-D Lucas-Kanade (older, fails on real floors)
@@ -96,6 +98,7 @@ class VisionConfig:
     ncc_min_score: float = 0.6          # minimum normalised correlation
     ncc_uniqueness: float = 0.03        # best match must beat any other place by this much
     ncc_min_contrast: float = 4.0       # skip flat patches (grey-level std)
+    lk_refine: bool = False             # "ncc" matcher: True = refine matches with Lucas-Kanade, False = NCC only
     lk_window_px: int = 21              # Lucas-Kanade window
     lk_levels: int = 4                  # pyramid levels ("lk" matcher)
     lk_refine_levels: int = 1           # pyramid levels for the sub-pixel refinement ("ncc")

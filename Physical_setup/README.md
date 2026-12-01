@@ -16,7 +16,7 @@ The Pi only has this folder checked out from the repository (sparse checkout). C
 | `stepper.py` | Pi | Controls the Grove I2C Motor Driver over I2C from a worker thread. Logs estimated motor steps as `(t_ns, steps)` |
 | `camera.py` | Pi | Two Camera Module 3s with **software sync** (server/client), fixed exposure/focus. `ReplayCamera` plays back recorded runs |
 | `groundtruth.py` | Pi + PC | Platform angle at each frame's exposure time, interpolated from the stepper log |
-| `vision.py` | Pi + PC | The report's method: rectify → sparse stereo matches (u, v, d) → RANSAC + least-squares disparity plane → φ_vis, θ_vis and R_k. Main entry: `estimate_attitude(img0, img1, calib)` |
+| `vision.py` | Pi + PC | The report's method: rectify → SIFT features → sparse NCC stereo matches (u, v, d) → RANSAC + least-squares disparity plane → φ_vis, θ_vis and R_k. Main entry: `estimate_attitude(img0, img1, calib)` |
 | `tracking.py` | Pi + PC | Frame-to-frame feature tracking (not part of the report method, kept for comparison experiments) |
 | `analyze.py` | Pi + PC | Runs `vision.py` on a recorded run, compares roll (or pitch) with the stepper, fits offset/sign/scale and checks that R_k is consistent → `results.csv`, `results.png` |
 | `calibrate.py` | Pi + PC | Checkerboard stereo calibration → `calibration/stereo.npz` |
