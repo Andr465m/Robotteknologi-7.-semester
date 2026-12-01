@@ -121,6 +121,9 @@ class Stepper:
 
         patterns = self.FORWARD if direction > 0 else self.BACKWARD
         self._set_power(255)
+        # Log the standstill position just before moving. Otherwise the interpolated
+        # ground truth would ramp slowly through the whole pause before this move.
+        self._log()
 
         for _ in range(counts):
             for pattern in patterns:
@@ -142,7 +145,7 @@ class Stepper:
         """
         angle = max(self.cfg.min_angle_deg, min(self.cfg.max_angle_deg, angle))
 
-        # Compatible mode moves in 7.2-degree increments with this motor.
+        # One count = 4 motor steps = 7.2 deg at the motor (divided by gear_ratio at the platform).
         steps_per_count = 4
         count_angle = steps_per_count * self.deg_per_step
         target = round(angle / count_angle) * steps_per_count

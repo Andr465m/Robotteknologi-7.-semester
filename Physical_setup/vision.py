@@ -146,12 +146,43 @@ class StereoFeatures:
 
 
 _orb_cache: dict = {}
+_sift_cache: dict = {}
 
 
 def _orb(n: int):
     if n not in _orb_cache:
         _orb_cache[n] = cv2.ORB_create(nfeatures=n)
     return _orb_cache[n]
+
+
+def detect_points(gray, cfg: VisionConfig = CONFIG.vision) -> np.ndarray:
+    """Feature points (N, 2) in pixels, strongest first, at least min_corner_distance_px
+    apart and at most max_corners. cfg.detector: "sift" or "shi_tomasi"."""
+    if cfg.detector == "shi_tomasi":
+        pts = cv2.goodFeaturesToTrack(gray, cfg.max_corners, cfg.corner_quality,
+                                      cfg.min_corner_distance_px, blockSize=7)
+        return np.empty((0, 2), np.float32) if pts is None else pts.reshape(-1, 2)
+    if cfg.detector != "sift":
+        raise ValueError(f"Unknown detector {cfg.detector!r} (use 'sift' or 'shi_tomasi')")
+    if cfg.sift_contrast not in _sift_cache:
+        _sift_cache[cfg.sift_contrast] = cv2.SIFT_create(contrastThreshold=cfg.sift_contrast)
+    kps = sorted(_sift_cache[cfg.sift_contrast].detect(gray, None), key=lambda k: -k.response)
+    # Same spacing rule as goodFeaturesToTrack: keep the strongest, drop close neighbours
+    r = max(int(cfg.min_corner_distance_px), 1)
+    cells: dict = {}
+    out = []
+    for k in kps:
+        x, y = k.pt
+        cx, cy = int(x // r), int(y // r)
+        if any((x - px) ** 2 + (y - py) ** 2 < r * r
+               for i in (cx - 1, cx, cx + 1) for j in (cy - 1, cy, cy + 1)
+               for px, py in cells.get((i, j), ())):
+            continue
+        cells.setdefault((cx, cy), []).append((x, y))
+        out.append((x, y))
+        if len(out) >= cfg.max_corners:
+            break
+    return np.array(out, np.float32).reshape(-1, 2)
 
 
 def _coarse_matches(left, right, cfg: VisionConfig):
@@ -214,11 +245,12 @@ def _parabola_peak(m1, m0, p1) -> float:
 
 def match_stereo(left, right, calib: StereoCalibration, cfg: VisionConfig = CONFIG.vision,
                  prior: np.ndarray | None = None) -> StereoFeatures:
-    """Corners in the rectified left image, located in the right image.
+    """Features (cfg.detector) in the rectified left image, located in the right image.
 
-    Default ("ncc"): each corner's patch is searched ALONG ITS ROW in the right image
+    Default ("ncc"): each feature's patch is searched ALONG ITS ROW in the right image
     (normalised cross-correlation, +-2 rows of slack) around the disparity predicted by a
-    prior plane, then refined to sub-pixel with a short Lucas-Kanade step. After
+    prior plane, with a sub-pixel peak fit. cfg.lk_refine = True adds a short
+    Lucas-Kanade refinement step (off by default). After
     rectification a match can only lie on the same row, so this 1-D search does not
     wander off to similar-looking texture like a free 2-D search can.
 
@@ -228,11 +260,10 @@ def match_stereo(left, right, calib: StereoCalibration, cfg: VisionConfig = CONF
     if cfg.matcher == "lk":
         return _match_stereo_lk(left, right, calib, cfg, prior)
     empty = StereoFeatures(*(np.empty(0),) * 5)
-    pts = cv2.goodFeaturesToTrack(left, cfg.max_corners, cfg.corner_quality,
-                                  cfg.min_corner_distance_px, blockSize=7)
-    if pts is None or len(pts) < 3:
+    pts = detect_points(left, cfg)
+    if len(pts) < 3:
         return empty
-    pts = np.round(pts.reshape(-1, 2)).astype(int)
+    pts = np.round(pts).astype(int)
     if prior is not None:
         search = cfg.ncc_search_px
     else:
@@ -275,18 +306,20 @@ def match_stereo(left, right, calib: StereoCalibration, cfg: VisionConfig = CONF
 
     pl = np.array(xl, np.float32)
     pr = np.column_stack([xr_list, yr_list]).astype(np.float32)
-    # sub-pixel refinement starting AT the 1-D match (only fine pyramid levels)
-    lk = dict(winSize=(cfg.lk_window_px, cfg.lk_window_px), maxLevel=cfg.lk_refine_levels,
-              criteria=(cv2.TERM_CRITERIA_EPS | cv2.TERM_CRITERIA_COUNT, 40, 0.005))
-    p_r, st, _ = cv2.calcOpticalFlowPyrLK(left, right, pl.reshape(-1, 1, 2), pr.reshape(-1, 1, 2).copy(),
-                                          flags=cv2.OPTFLOW_USE_INITIAL_FLOW, **lk)
-    p_b, st_b, _ = cv2.calcOpticalFlowPyrLK(right, left, p_r, pl.reshape(-1, 1, 2).copy(),
-                                            flags=cv2.OPTFLOW_USE_INITIAL_FLOW, **lk)
-    p_r = p_r.reshape(-1, 2)
-    fb = np.linalg.norm(p_b.reshape(-1, 2) - pl, axis=1)
-    lk_ok = (st.ravel() == 1) & (st_b.ravel() == 1) & (fb < cfg.fb_max_px) & \
-        (np.linalg.norm(p_r - pr, axis=1) < 1.5)
-    final = np.where(lk_ok[:, None], p_r, pr)            # LK if it agrees, else the 1-D match
+    final = pr                                           # NCC match (parabola sub-pixel)
+    if cfg.lk_refine:
+        # sub-pixel refinement starting AT the 1-D match (only fine pyramid levels)
+        lk = dict(winSize=(cfg.lk_window_px, cfg.lk_window_px), maxLevel=cfg.lk_refine_levels,
+                  criteria=(cv2.TERM_CRITERIA_EPS | cv2.TERM_CRITERIA_COUNT, 40, 0.005))
+        p_r, st, _ = cv2.calcOpticalFlowPyrLK(left, right, pl.reshape(-1, 1, 2), pr.reshape(-1, 1, 2).copy(),
+                                              flags=cv2.OPTFLOW_USE_INITIAL_FLOW, **lk)
+        p_b, st_b, _ = cv2.calcOpticalFlowPyrLK(right, left, p_r, pl.reshape(-1, 1, 2).copy(),
+                                                flags=cv2.OPTFLOW_USE_INITIAL_FLOW, **lk)
+        p_r = p_r.reshape(-1, 2)
+        fb = np.linalg.norm(p_b.reshape(-1, 2) - pl, axis=1)
+        lk_ok = (st.ravel() == 1) & (st_b.ravel() == 1) & (fb < cfg.fb_max_px) & \
+            (np.linalg.norm(p_r - pr, axis=1) < 1.5)
+        final = np.where(lk_ok[:, None], p_r, pr)            # LK if it agrees, else the 1-D match
     d = pl[:, 0] - final[:, 0]
     ok = (np.abs(final[:, 1] - pl[:, 1]) < cfg.epipolar_tol_px) & \
         (d > cfg.min_disparity_px) & (d < cfg.max_disparity_px)
@@ -299,11 +332,10 @@ def _match_stereo_lk(left, right, calib: StereoCalibration, cfg: VisionConfig = 
                      prior: np.ndarray | None = None) -> StereoFeatures:
     """Previous method (config matcher = "lk"): free 2-D Lucas-Kanade from a prior plane."""
     empty = StereoFeatures(*(np.empty(0),) * 5)
-    pts = cv2.goodFeaturesToTrack(left, cfg.max_corners, cfg.corner_quality,
-                                  cfg.min_corner_distance_px, blockSize=7)
-    if pts is None or len(pts) < 3:
+    pts = detect_points(left, cfg)
+    if len(pts) < 3:
         return empty
-    pts = pts.reshape(-1, 2).astype(np.float32)
+    pts = pts.astype(np.float32)
     u0, v0 = _to_uv(pts[:, 0], pts[:, 1], calib)
     if prior is None:
         prior, _ = disparity_prior(left, right, calib, cfg)
@@ -337,41 +369,46 @@ def design_matrix(u, v) -> np.ndarray:
     return np.column_stack([v, u, np.ones_like(u)])
 
 
-def fit_plane_ls(u, v, d) -> tuple[np.ndarray, np.ndarray, float]:
-    """[a b c] = (Phi^T Phi)^-1 Phi^T d, its covariance s^2 (Phi^T Phi)^-1 and s (px).
-    Solved with lstsq (numerically the same as the normal equations, but stable)."""
-    Phi = design_matrix(u, v)
-    coef, *_ = np.linalg.lstsq(Phi, d, rcond=None)
-    r = d - Phi @ coef
-    dof = max(len(d) - 3, 1)
-    s2 = float(r @ r / dof)
-    cov = s2 * np.linalg.inv(Phi.T @ Phi)
-    return coef, cov, float(np.sqrt(s2))
+RANSAC_MIN_DET = 100.0      # px^2, see ransac_inliers
+
+
+def ransac_inliers(Phi, d, thresh_px: float, iters: int,
+                   rng: np.random.Generator) -> np.ndarray | None:
+    """Inlier mask of the best plane through random 3-feature samples, or None.
+    All samples are solved and scored at once (no Python loop)."""
+    idx = rng.integers(0, len(d), size=(iters, 3))
+    A, b = Phi[idx], d[idx]
+    # |det| = 2 x triangle area in the image (px^2): drops repeated / near-collinear samples
+    ok = np.abs(np.linalg.det(A)) > RANSAC_MIN_DET
+    if not ok.any():
+        return None
+    coef = np.linalg.solve(A[ok], b[ok][..., None])[..., 0]
+    agree = np.abs(d[None, :] - coef @ Phi.T) < thresh_px
+    return agree[np.argmax(agree.sum(axis=1))]
 
 
 def ransac_plane(u, v, d, thresh_px: float, iters: int,
                  rng: np.random.Generator | None = None):
-    """Robust disparity plane. Returns (coef, inlier_mask) or None."""
-    n = len(d)
-    if n < 3:
+    """Robust disparity plane. Returns (coef, inlier_mask) or None.
+
+    RANSAC, then twice: least-squares refit on the inliers and re-selection of the
+    inliers with the refined plane. coef is the second refit; the mask is selected with it.
+    """
+    u, v, d = (np.asarray(x, dtype=np.float64) for x in (u, v, d))
+    if len(d) < 3:
         return None
-    rng = rng or np.random.default_rng(0)
+    rng = np.random.default_rng(0) if rng is None else rng   # fixed seed: repeatable results
     Phi = design_matrix(u, v)
-    best, best_count = None, 0
-    for _ in range(iters):
-        idx = rng.choice(n, 3, replace=False)
-        A = Phi[idx]
-        if abs(np.linalg.det(A)) < 1e-6:        # collinear sample
-            continue
-        coef = np.linalg.solve(A, d[idx])
-        inl = np.abs(d - Phi @ coef) < thresh_px
-        cnt = int(inl.sum())
-        if cnt > best_count:
-            best, best_count = inl, cnt
-    if best is None or best_count < 3:
+    inl = ransac_inliers(Phi, d, thresh_px, iters, rng)
+    if inl is None:
         return None
-    coef, *_ = np.linalg.lstsq(Phi[best], d[best], rcond=None)
-    inl = np.abs(d - Phi @ coef) < thresh_px     # re-evaluate with refined plane
+    for _ in range(2):
+        if inl.sum() < 3:
+            return None
+        coef, *_ = np.linalg.lstsq(Phi[inl], d[inl], rcond=None)
+        inl = np.abs(d - Phi @ coef) < thresh_px
+    if inl.sum() < 3:
+        return None
     return coef, inl
 
 
@@ -457,16 +494,17 @@ def measure_from_features(feat: StereoFeatures, calib: StereoCalibration,
     rs = ransac_plane(feat.u, feat.v, feat.d, cfg.ransac_thresh_px, cfg.ransac_iters, rng)
     if rs is None:
         return out
-    _, inl = rs
+    coef, inl = rs
     n_in = int(inl.sum())
     out.inliers, out.n_inliers = inl, n_in
     if n_in < max(cfg.min_features, 3):
         return out
 
     u, v, d = feat.u[inl], feat.v[inl], feat.d[inl]
-    coef, _, s = fit_plane_ls(u, v, d)
-    s = max(s, cfg.min_sigma_d_px)               # never trust the fit more than this
     Phi = design_matrix(u, v)
+    r = d - Phi @ coef
+    s = float(np.sqrt(r @ r / max(n_in - 3, 1)))    # residual std of the inliers
+    s = max(s, cfg.min_sigma_d_px)               # never trust the fit more than this
     cov_abc = s ** 2 * np.linalg.inv(Phi.T @ Phi)   # Cov([a b c]) = s^2 (Phi^T Phi)^-1
 
     n = plane_to_normal(coef, calib.f, calib.R_mount)

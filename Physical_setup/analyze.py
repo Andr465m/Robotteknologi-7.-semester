@@ -19,7 +19,10 @@ with the platform angle from the stepper log:
   * Consistency of R_k: the normalised error e/sigma should have RMS ~ 1.
     >> 1 means R_k is too optimistic (the EKF would trust vision too much).
 
+  * --no-offset skips the offset fit, so a constant bias counts as error.
+
 Output: data/<run>/results.csv  (+ results.png with --plot)
+        (results_no_offset.* with --no-offset, *_no_lk.* when Lucas-Kanade is off, *_sift.* with SIFT)
 """
 from __future__ import annotations
 
@@ -41,8 +44,15 @@ def _rms(x) -> float:
     return float(np.sqrt(np.mean(x ** 2))) if len(x) else float("nan")
 
 
+def result_name(fit_offset: bool) -> str:
+    """Output name; every option gets its own files so runs can be compared."""
+    return ("results" + ("" if fit_offset else "_no_offset")
+            + ("" if CONFIG.vision.lk_refine else "_no_lk")
+            + ("" if CONFIG.vision.detector == "shi_tomasi" else f"_{CONFIG.vision.detector}"))
+
+
 def analyze(run_dir: Path, step: int = 1, axis: str | None = None,
-            calib_path: Path | None = None):
+            calib_path: Path | None = None, fit_offset: bool = True):
     axis = axis or CONFIG.vision.rig_axis
     if axis not in ("roll", "pitch"):
         raise ValueError("axis must be 'roll' or 'pitch'")
@@ -87,7 +97,7 @@ def analyze(run_dir: Path, step: int = 1, axis: str | None = None,
     if use.sum() >= 3:
         # sign + offset model:  meas = sign * stepper + offset
         sign = 1.0 if np.dot(meas[use] - meas[use].mean(), stp[use] - stp[use].mean()) >= 0 else -1.0
-        offset = float(np.mean(meas[use] - sign * stp[use]))
+        offset = float(np.mean(meas[use] - sign * stp[use])) if fit_offset else 0.0
         gt_deg = sign * stp + offset
         err = meas - gt_deg
         # free scale model (diagnostic):  meas = k * stepper + c
@@ -100,7 +110,8 @@ def analyze(run_dir: Path, step: int = 1, axis: str | None = None,
         summary = dict(sign=sign, offset=offset, scale=abs(k), rms=_rms(err[use]),
                        max=float(np.nanmax(np.abs(err[use]))), z_rms=_rms(z[use]),
                        other_std=float(np.nanstd(other[use])))
-        print(f"Stepper sign {sign:+.0f}, platform zero offset {offset:+.3f} deg")
+        print(f"Stepper sign {sign:+.0f}, platform zero offset {offset:+.3f} deg"
+              + ("" if fit_offset else "  (NOT fitted: --no-offset)"))
         print(f"{axis.capitalize()} error vs ground truth: RMS {summary['rms']:.3f} deg, "
               f"max {summary['max']:.3f} deg")
         print(f"Fitted scale {abs(k):.4f}  (1.0 = no scale error; deviation hints at calibration)")
@@ -110,7 +121,7 @@ def analyze(run_dir: Path, step: int = 1, axis: str | None = None,
     else:
         print("Not enough valid frames with ground truth to compare.")
 
-    out = run_dir / "results.csv"
+    out = run_dir / f"{result_name(fit_offset)}.csv"
     cols = ["index", "t_ns", "dt_us", "stepper_deg", "gt_deg", "valid", "roll_deg",
             "pitch_deg", "sigma_roll_deg", "sigma_pitch_deg", "err_deg", "err_over_sigma",
             "height_m", "n_features", "n_inliers", "sigma_d_px", "spread_u_px", "spread_v_px"]
@@ -127,7 +138,7 @@ def analyze(run_dir: Path, step: int = 1, axis: str | None = None,
     return rec, summary, axis
 
 
-def plot(rec, axis: str, run_dir: Path) -> None:
+def plot(rec, axis: str, run_dir: Path, name: str = "results.png") -> None:
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
@@ -154,8 +165,8 @@ def plot(rec, axis: str, run_dir: Path) -> None:
     ax[2].set_xlabel("time [s]")
     ax[2].legend(loc="best")
     fig.tight_layout()
-    fig.savefig(run_dir / "results.png", dpi=120)
-    print("Wrote", run_dir / "results.png")
+    fig.savefig(run_dir / name, dpi=120)
+    print("Wrote", run_dir / name)
 
 
 if __name__ == "__main__":
@@ -166,7 +177,20 @@ if __name__ == "__main__":
                     help="angle driven by the stepper (default from config.vision.rig_axis)")
     ap.add_argument("--calib", type=Path, default=None, help="calibration .npz (default from config)")
     ap.add_argument("--plot", action="store_true", help="save results.png (needs matplotlib)")
+    ap.add_argument("--no-offset", action="store_true",
+                    help="do not fit a constant offset: compare with sign * stepper directly "
+                         "(writes results_no_offset.csv/.png)")
+    ap.add_argument("--lk", action=argparse.BooleanOptionalAction, default=None,
+                    help="Lucas-Kanade refinement on/off (default: config.vision.lk_refine). "
+                         "Off uses NCC matches only and writes results*_no_lk.csv/.png")
+    ap.add_argument("--detector", choices=["sift", "shi_tomasi"], default=None,
+                    help="feature detector (default: config.vision.detector). "
+                         "SIFT writes results*_sift.csv/.png")
     a = ap.parse_args()
-    rec, _, axis = analyze(a.run_dir, a.step, a.axis, a.calib)
+    if a.detector:
+        CONFIG.vision.detector = a.detector
+    if a.lk is not None:
+        CONFIG.vision.lk_refine = a.lk
+    rec, _, axis = analyze(a.run_dir, a.step, a.axis, a.calib, not a.no_offset)
     if a.plot:
-        plot(rec, axis, a.run_dir)
+        plot(rec, axis, a.run_dir, f"{result_name(not a.no_offset)}.png")
