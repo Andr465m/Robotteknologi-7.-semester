@@ -1,0 +1,19 @@
+{
+ "world": "pokrovsk",
+ "altitude_m": 2000.0,
+ "distance_km": 80.0,
+ "pattern": "survey",
+ "survey_width_m": 8000.0,
+ "survey_spacing_m": 1000.0,
+ "ground_s": 30.0,
+ "plane_span_m": 4.8,
+ "speed_factor": 1.0,
+ "started": "2026-12-07 18:47:54",
+ "phases_csv": "phases_20261207_184754.csv",
+ "completed": true,
+ "pattern_distance_km": 80.01,
+ "sim_duration_s": 2501.0,
+ "wall_duration_s": 2547.0,
+ "achieved_speed": 0.98,
+ "finished": "2026-12-07 19:31:42"
+}
