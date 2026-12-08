@@ -47,7 +47,7 @@ figures), `tables.md` and `metrics.json`.
 | dead_reckoning | top view and position error, gyro only vs EKF | effect on navigation |
 | outage, vision_bench, vision_compare | camera outage, image noise, matchers | 15, 3, 12 |
 
-Paper: `paper/flight_error` (one run), `paper/{roll,pitch,yaw}_rmse_vs_height` (experiments), `paper/vision_compare`.
+Paper: `paper/flight_error` (one run), `paper/{attitude,roll,pitch,yaw}_rmse_vs_height` (experiments), `paper/vision_compare`.
 
 ## Code
 

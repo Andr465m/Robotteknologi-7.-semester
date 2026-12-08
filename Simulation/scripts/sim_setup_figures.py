@@ -413,13 +413,25 @@ def fig_delay_compensation(out):
 
 
 # ----------------------------------------------------------------------------- errors
-def fig_error_injection(out, minutes=25.0):
-    """imu_drift: bias step + random walk with seed 1 at 250 Hz, as in every flight; mag_iron offset."""
+def injected_errors():
+    """The imu_drift and mag_iron parameters of config/params.yaml."""
+    import yaml
+    with open(os.path.join(SIM, 'ros2_ws', 'src', 'stereo_attitude', 'config', 'params.yaml')) as f:
+        p = yaml.safe_load(f)
+    drift, iron = p['imu_drift']['ros__parameters'], p['mag_iron']['ros__parameters']
+    return (np.array(drift['bias'], float), float(drift['bias_random_walk']), int(drift['seed']),
+            np.array(iron['hard_iron_uT'], float), np.array(iron['motor_offset_uT'], float))
+
+
+def fig_error_injection(out, minutes=55.0):
+    """imu_drift: bias step + random walk at 250 Hz with the seed of params.yaml, as in every
+    flight; mag_iron offset. The values are read from config/params.yaml."""
+    step, walk_std, seed, hard, motor = injected_errors()
     dt = 1 / 250.0
-    rng = np.random.default_rng(1)
+    rng = np.random.default_rng(seed)
     n = int(minutes * 60 / dt)
-    walk = np.cumsum(1e-4 * math.sqrt(dt) * rng.standard_normal((n, 3)), axis=0)
-    bias = np.array([0.005, -0.004, 0.0025]) + walk
+    walk = np.cumsum(walk_std * math.sqrt(dt) * rng.standard_normal((n, 3)), axis=0)
+    bias = step + walk
     tm = np.arange(n) * dt / 60
     print(f'  error_injection: b_p range {np.degrees(bias[:, 0]).min():.3f} .. {np.degrees(bias[:, 0]).max():.3f} deg/s')
     style()
@@ -427,16 +439,17 @@ def fig_error_injection(out, minutes=25.0):
     for k, (name, col, ls) in enumerate((('$b_p$', EKF, '-'), ('$b_q$', GYRO, '--'), ('$b_r$', VISION, '-.'))):
         ax.plot(np.r_[-1, 0, tm[::250]], np.r_[0, 0, np.degrees(bias[::250, k])], color=col, ls=ls, lw=1.3, label=name)
     ax.axvline(0, color=MUTED, lw=0.8, ls=':')
-    ax.annotate('drift switched on: step,\nthen random walk (seed 1)', (0.05, 0.29), xytext=(1.0, 0.365),
-                color=MUTED, fontsize=9, va='center', arrowprops=dict(arrowstyle='-', color=MUTED, lw=0.6))
+    top = float(np.degrees(np.abs(bias).max()))
+    ax.annotate(f'drift switched on: step,\nthen random walk (seed {seed})', (0.05, np.degrees(step[0])),
+                xytext=(0.03 * minutes, 1.2 * top), color=MUTED, fontsize=9, va='center',
+                arrowprops=dict(arrowstyle='-', color=MUTED, lw=0.6))
     ax.set_xlabel('time since the drift was switched on [min]')
     ax.set_ylabel('injected gyro bias [deg/s]')
     ax.set_xlim(-1, minutes)
-    ax.set_ylim(-0.45, 0.4)
+    ax.set_ylim(-1.4 * top, 1.4 * top)
     ax.legend(loc='lower right', ncol=3)
     ax.set_title('(a) gyroscope (imu_drift)')
     th = np.linspace(0, 1, 100)
-    hard, motor = np.array([4.0, -3.0, 5.0]), np.array([0.5, 2.0, -5.0])
     for k, (name, col, ls) in enumerate((('$x$', EKF, '-'), ('$y$', GYRO, '--'), ('$z$', VISION, '-.'))):
         ax2.plot(th, hard[k] + motor[k] * th ** 2, color=col, ls=ls, lw=1.3, label=f'$b_{{m{name[1]}}}$')
     ax2.set_xlabel(r'propeller speed $\omega/\omega_\mathrm{max}$')
@@ -463,7 +476,7 @@ def fig_terrain_worlds(out):
             ax.add_patch(Rectangle((xc - lng / 2, -3 - wdt / 2), lng, wdt, fill=False, ec=ACCENT, lw=1.8, ls=ls))
             ax.text(xc, -3 - wdt / 2 - 0.12, f'{hgt} m', color='white', ha='center', va='top', fontsize=8.5,
                     fontweight='bold')
-        ax.plot([], [], color='white', lw=0.9, label='survey (40 km flown of an 80 km round)')
+        ax.plot([], [], color='white', lw=0.9, label='survey (80 km round)')
         ax.plot([], [], color=ACCENT, lw=1.6, label='camera footprint')
         ax.set_xlim(-6, 6)
         ax.set_ylim(-6, 6)
