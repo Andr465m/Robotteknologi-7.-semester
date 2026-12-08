@@ -64,6 +64,8 @@
       <gravity>1</gravity>
       <velocity_decay />
       <self_collide>0</self_collide>
+      <!-- Gyro noise as the Cube Orange+ ICM-42688-P: 2.8 mdps/sqrt(Hz) x sqrt(125 Hz) = 5.46e-4 rad/s
+           per sample. Barometer as the MS5611: 0.012 mbar = 1.2 Pa. -->
       <sensor name="imu_sensor" type="imu">
         <gz_frame_id>base_link</gz_frame_id>
         <always_on>1</always_on>
@@ -73,7 +75,7 @@
             <x>
               <noise type="gaussian">
                 <mean>0</mean>
-                <stddev>0.0003394</stddev>
+                <stddev>0.000546</stddev>
                 <dynamic_bias_stddev>3.8785e-05</dynamic_bias_stddev>
                 <dynamic_bias_correlation_time>1000</dynamic_bias_correlation_time>
               </noise>
@@ -81,7 +83,7 @@
             <y>
               <noise type="gaussian">
                 <mean>0</mean>
-                <stddev>0.0003394</stddev>
+                <stddev>0.000546</stddev>
                 <dynamic_bias_stddev>3.8785e-05</dynamic_bias_stddev>
                 <dynamic_bias_correlation_time>1000</dynamic_bias_correlation_time>
               </noise>
@@ -89,7 +91,7 @@
             <z>
               <noise type="gaussian">
                 <mean>0</mean>
-                <stddev>0.0003394</stddev>
+                <stddev>0.000546</stddev>
                 <dynamic_bias_stddev>3.8785e-05</dynamic_bias_stddev>
                 <dynamic_bias_correlation_time>1000</dynamic_bias_correlation_time>
               </noise>
@@ -136,7 +138,7 @@
           <pressure>
             <noise type="gaussian">
               <mean>0</mean>
-              <stddev>0.01</stddev>
+              <stddev>1.2</stddev>
             </noise>
           </pressure>
         </air_pressure>

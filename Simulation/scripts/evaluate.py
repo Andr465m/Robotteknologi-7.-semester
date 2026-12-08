@@ -561,8 +561,108 @@ def fig_paper_rmse(s, root, axis):
     save(fig, os.path.join(root, 'paper'), f'{axis}_rmse_vs_height')
 
 
+def fig_paper_rmse_all(s, root):
+    """Single column: roll, pitch and yaw above each other, same size and axes, one legend."""
+    worlds = list(dict.fromkeys(s.world))
+    markers = dict(zip(worlds, 'osD^'))
+    style(paper=True)
+    fig, axes = plt.subplots(3, 1, figsize=(3.5, 3.4), sharex=True, sharey=True)
+    fig.subplots_adjust(left=0.125, right=0.985, top=0.85, bottom=0.1, hspace=0.27)
+    for ax, axis in zip(axes, ('roll', 'pitch', 'yaw')):
+        for w in worlds:
+            g = s[s.world == w]
+            for key, colour in (('gyro', GYRO), ('vis', VISION), ('ekf', EKF)):
+                if f'{key}_{axis}' in g:
+                    ax.plot(g.height_m / 1000, g[f'{key}_{axis}'], marker=markers[w], ms=3.5, color=colour,
+                            ls='-' if w == worlds[0] else '--')
+        ax.set_title(axis, loc='left', pad=2)
+    axes[0].set_yscale('log')
+    axes[0].set_ylim(0.3, 120)
+    axes[0].set_yticks([1, 10, 100], ['1', '10', '100'])
+    axes[-1].set_xticks([1, 2, 3])
+    axes[-1].set_xlabel('flight height [km]', labelpad=2)
+    fig.text(0.005, 0.48, 'RMSE [deg]', rotation=90, va='center', ha='left', fontsize=8)
+    methods = [plt.Line2D([], [], color=c, lw=2, label=n)
+               for c, n in ((GYRO, 'gyro only'), (VISION, 'vision'), (EKF, 'EKF'))]
+    maps = [plt.Line2D([], [], color='#52514e', marker=markers[w], ms=3.5, ls='-' if w == worlds[0] else '--',
+                       label=MAP_NAMES.get(w, w)) for w in worlds]
+    for handles, y in ((methods, 1.0), (maps, 0.95)):
+        fig.legend(handles=handles, loc='upper center', ncol=len(handles), fontsize=7, borderaxespad=0.0,
+                   bbox_to_anchor=(0.555, y), columnspacing=1.6)
+    save(fig, os.path.join(root, 'paper'), 'attitude_rmse_vs_height')
+
+
+def fig_gyro_bias_all(folders, root):
+    """Gyro bias of all experiment runs in one figure (all have the same injected bias: fixed seed)."""
+    runs = []
+    for folder in folders:
+        df, _, _, meta = load_run(folder)
+        df = df[df.phase.isin(['C', 'P'])].copy()
+        phases = pd.read_csv(newest(folder, 'phases_*.csv'))
+        df['minutes'] = (df.stamp - phases[phases.phase == 'G'].t_start.iloc[0]) / 60    # drift switched on
+        runs.append((meta['world'], float(meta['altitude_m']), df.iloc[::25]))           # 2 Hz
+    runs.sort(key=lambda r: r[:2])
+    worlds = list(dict.fromkeys(r[0] for r in runs))
+    heights = sorted({r[1] for r in runs})
+    colours = dict(zip(heights, ('#eda100', '#2a78d6', '#e34948')))
+    style(paper=True)
+    fig, axes = plt.subplots(3, len(worlds), figsize=(7.16, 3.3), sharex=True, sharey='row', squeeze=False)
+    for col, w in enumerate(worlds):
+        for row, (c, lim) in enumerate(zip('pqr', ((-0.1, 0.5), (-0.6, 0.2), (-0.5, 0.4)))):
+            ax = axes[row, col]
+            for world, h, d in runs:
+                if world == w:
+                    ax.plot(d.minutes, np.degrees(d[f'ekf_b{c}']), color=colours[h], lw=0.8)
+            longest = max((d for world, _, d in runs if world == w), key=lambda d: d.minutes.iloc[-1])
+            ax.plot(longest.minutes, np.degrees(longest[f'true_b{c}']), color=TRUTH, lw=1.3)
+            ax.set_ylim(*lim)
+        axes[0, col].set_title(MAP_NAMES.get(w, w), loc='left', pad=2)
+        axes[-1, col].set_xlabel('time since the drift was switched on [min]', labelpad=2)
+        axes[-1, col].set_xlim(0, max(d.minutes.iloc[-1] for _, _, d in runs))
+    for row, c in enumerate('pqr'):
+        axes[row, 0].set_ylabel(f'$b_{c}$ [deg/s]')
+    fig.align_ylabels(axes[:, 0])
+    handles = [plt.Line2D([], [], color=TRUTH, lw=1.6, label='true (injected)')]
+    handles += [plt.Line2D([], [], color=colours[h], lw=1.6, label=f'EKF, {h:.0f} m') for h in heights]
+    fig.tight_layout(pad=0.3, h_pad=0.5, w_pad=0.8, rect=(0, 0, 1, 0.94))
+    fig.legend(handles=handles, loc='upper center', ncol=len(handles), fontsize=7, borderaxespad=0.1)
+    save(fig, os.path.join(root, 'report'), 'gyro_bias_all')
+
+
+def fig_paper_gyro_bias(folders, root):
+    """Single column: injected bias against the median and the range of the EKF estimates of all runs."""
+    runs = []
+    for folder in folders:
+        df, _, _, _ = load_run(folder)
+        df = df[df.phase.isin(['C', 'P'])]
+        phases = pd.read_csv(newest(folder, 'phases_*.csv'))
+        runs.append(((df.stamp - phases[phases.phase == 'G'].t_start.iloc[0]).to_numpy() / 60, df))
+    grid = np.arange(max(t[0] for t, _ in runs), min(t[-1] for t, _ in runs), 1 / 60)    # all runs, 1 Hz
+    style(paper=True)
+    fig, axes = plt.subplots(3, 1, figsize=(3.5, 2.7), sharex=True)
+    for ax, c, centre in zip(axes, 'pqr', (0.2, -0.2, 0.0)):
+        est = np.degrees([np.interp(grid, t, d[f'ekf_b{c}']) for t, d in runs])
+        true = np.degrees(np.interp(grid, runs[0][0], runs[0][1][f'true_b{c}']))
+        ax.fill_between(grid, est.min(0), est.max(0), color=EKF, alpha=0.22, lw=0)
+        ax.plot(grid, np.median(est, axis=0), color=EKF, lw=0.9)
+        ax.plot(grid, true, color=TRUTH, lw=1.1)
+        ax.set_ylim(centre - 0.5, centre + 0.5)
+        ax.set_yticks([centre - 0.4, centre, centre + 0.4])
+        ax.set_ylabel(f'$b_{c}$ [deg/s]', labelpad=2)
+    axes[-1].set_xlim(0, grid[-1])
+    axes[-1].set_xlabel('time since the drift was switched on [min]', labelpad=2)
+    fig.align_ylabels(axes)
+    handles = [plt.Line2D([], [], color=TRUTH, lw=1.4, label='true'),
+               plt.Line2D([], [], color=EKF, lw=1.4, label='EKF, median'),
+               plt.Rectangle((0, 0), 1, 1, color=EKF, alpha=0.22, lw=0, label=f'EKF, range of {len(runs)} flights')]
+    fig.tight_layout(pad=0.3, h_pad=0.4, rect=(0, 0, 1, 0.93))
+    fig.legend(handles=handles, loc='upper center', ncol=3, fontsize=7, borderaxespad=0.1, columnspacing=1.2,
+               handlelength=1.5, bbox_to_anchor=(0.53, 1.0))
+    save(fig, os.path.join(root, 'paper'), 'gyro_bias')
+
+
 def summary(root):
-    rows = []
+    rows, done = [], []
     for folder in sorted(glob.glob(os.path.join(root, '*', ''))):
         meta_path = os.path.join(folder, 'experiment.json')
         if glob.glob(os.path.join(folder, 'run_*.csv')) and os.path.exists(meta_path):
@@ -571,6 +671,7 @@ def summary(root):
                 continue
             try:
                 rows.append(run_summary(folder))
+                done.append(folder)
             except Exception as e:  # noqa: BLE001  (an aborted run)
                 print(f'  skipped {folder}: {e}')
     if not rows:
@@ -608,6 +709,9 @@ def summary(root):
 
     for axis in ('roll', 'pitch', 'yaw'):
         fig_paper_rmse(s, root, axis)
+    fig_paper_rmse_all(s, root)
+    fig_gyro_bias_all(done, root)
+    fig_paper_gyro_bias(done, root)
     print(f'written to {root}')
 
 
