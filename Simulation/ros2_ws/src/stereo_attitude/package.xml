@@ -4,7 +4,7 @@
   <name>stereo_attitude</name>
   <version>0.1.0</version>
   <description>GNSS-free attitude estimation (stereo disparity plane + 3-D magnetometer + gyro EKF) for the rc_cessna_stereo in Gazebo.</description>
-  <maintainer email="Andre_vester@yahoo.com">AAU ROB7 group 761</maintainer>
+  <maintainer email="group761@example.com">AAU ROB7 group 761</maintainer>
   <license>MIT</license>
 
   <exec_depend>rclpy</exec_depend>

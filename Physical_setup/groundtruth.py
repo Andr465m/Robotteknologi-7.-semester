@@ -1,18 +1,4 @@
-"""
-Ground truth: the platform angle at any timestamp, from the stepper log.
-
-The stepper process logs (t_ns, steps) for every step and at the start/end of
-each move. Interpolating that log at a frame's mid-exposure timestamp gives
-the platform angle at the moment the image was taken.
-
-Limitation: this is the COMMANDED angle. If the motor skips steps (too fast,
-too much load, too little current) the log is wrong without warning. Keep
-speeds/accelerations moderate and re-home between runs.
-
-Usage:
-    gt = GroundTruth("data/<run>/stepper.csv")
-    angles = gt.angle_at(frame_timestamps_ns)
-"""
+"""Platform angle at any timestamp, interpolated from the stepper log (commanded angle)."""
 from __future__ import annotations
 
 import csv
@@ -25,8 +11,7 @@ MIN_PAUSE_S = 0.2                     # a longer gap between two steps is a paus
 
 
 def _hold_during_pauses(t_ns: np.ndarray, deg: np.ndarray):
-    """Older logs have no row at the start of a move, only after its first step. Add one,
-    a normal step time before that step, so the angle stays constant during a pause."""
+    """Older logs have no row at the start of a move, only after its first step."""
     dt = np.diff(t_ns)
     moved = np.diff(deg) != 0
     if not moved.any():

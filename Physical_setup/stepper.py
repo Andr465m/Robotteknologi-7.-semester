@@ -1,11 +1,4 @@
-"""Simple stepper control for the Seeed Grove I2C Motor Driver.
-
-Uses the same eight-pattern sequence as:
-    Motor.StepperRun(steps, 1, 0)
-
-The Grove board generates the motor coil signals. The Raspberry Pi sends
-I2C direction commands; it does not drive the motor coils directly.
-"""
+"""Stepper control through the Seeed Grove I2C Motor Driver."""
 
 import csv
 import errno
@@ -25,11 +18,9 @@ class Stepper:
     DIRECTION = 0xAA
     NOTHING = 0x01
 
-    # Exact compatible-mode patterns used by the Seeed Arduino library.
     FORWARD = (0x1, 0x5, 0x4, 0x6, 0x2, 0xA, 0x8, 0x9)
     BACKWARD = (0x8, 0xA, 0x2, 0x6, 0x4, 0x5, 0x1, 0x9)
 
-    # This is the timing used by the working Arduino-compatible test.
     PHASE_DELAY_S = 0.006
 
     def __init__(self, cfg=CONFIG.stepper, log_path=None, dry_run=False):
@@ -68,9 +59,7 @@ class Stepper:
         if self.dry_run:
             return
 
-        # Raw I2C write: command byte followed by payload (no SMBus length byte).
-        # The Grove controller can occasionally NACK a transaction. Retry the
-        # same register write, as the original implementation did.
+        # The Grove controller sometimes NACKs a write: retry
         for attempt in range(3):
             try:
                 message = i2c_msg.write(self.address, [command, *data])
@@ -121,8 +110,7 @@ class Stepper:
 
         patterns = self.FORWARD if direction > 0 else self.BACKWARD
         self._set_power(255)
-        # Log the standstill position just before moving. Otherwise the interpolated
-        # ground truth would ramp slowly through the whole pause before this move.
+        # Log the standstill, else the interpolated angle ramps through the pause
         self._log()
 
         for _ in range(counts):
@@ -137,12 +125,8 @@ class Stepper:
             self._log()
 
     def _move_to(self, angle, speed_deg_s=None):
-        """Move to the nearest position supported by compatible mode.
-
-        speed_deg_s is accepted for compatibility with main.py, but deliberately
-        does not alter the 4 ms pattern timing. Changing it caused the slow,
-        uneven stepping that was absent in the standalone Arduino-compatible test.
-        """
+        """Move to the nearest position supported by compatible mode. speed_deg_s is accepted for
+        compatibility with main.py, but deliberately does not alter the 4 ms pattern timing."""
         angle = max(self.cfg.min_angle_deg, min(self.cfg.max_angle_deg, angle))
 
         # One count = 4 motor steps = 7.2 deg at the motor (divided by gear_ratio at the platform).

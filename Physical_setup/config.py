@@ -1,27 +1,16 @@
-"""
-Central configuration for the rotating stereo-camera rig.
-
-Everything that depends on wiring, mechanics or camera settings lives here,
-so the other modules never contain magic numbers.
-"""
+"""Settings of the rotating stereo rig."""
 from dataclasses import dataclass, field, asdict
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 
 
-# --------------------------------------------------------------------------
-# Stepper: Lin Engineering 5618S-23-01 via Grove I2C Motor Driver (L298P).
-# The settings below assume 200 full steps/revolution (1.8 deg/step); confirm
-# this against the motor datasheet and adjust full_steps_per_rev if needed.
-# --------------------------------------------------------------------------
+# Lin Engineering 5618S-23-01 on a Grove I2C Motor Driver (L298P)
 @dataclass
 class StepperConfig:
-    # Grove I2C Motor Driver
     i2c_bus: int = 1
     i2c_address: int = 0x0F
 
-    # Motor specifications
     full_steps_per_rev: int = 200  # Assumes 1.8 degrees per step
     microsteps: int = 1            # Grove fine mode; no microstepping
     gear_ratio: float = 5.0        # 5:1 reduction: motor revolutions per platform revolution
@@ -43,10 +32,7 @@ class StepperConfig:
         return 360.0 / self.steps_per_platform_rev
 
 
-
-# --------------------------------------------------------------------------
-# Cameras: 2 x Camera Module 3 (IMX708), software-synchronised
-# --------------------------------------------------------------------------
+# 2 x Camera Module 3 (IMX708), software-synchronised
 @dataclass
 class CameraConfig:
     server_index: int = 0               # camera that acts as sync server
@@ -60,14 +46,11 @@ class CameraConfig:
     awb_gains: tuple[float, float] | None = (1.8, 1.6)  # None = auto white balance
     use_sync: bool = True
     sync_frames: int = 20               # frames the server waits before "sync ready"
-                                        # (libcamera default 100 = 10 s at 10 fps)
     sync_timeout_s: float = 5.0         # extra margin on top of sync_frames / framerate
     max_pair_offset_us: float = 1000.0  # pairs further apart than this are flagged
-    # Rotate a camera's image 180 deg, per camera index (camera 0, camera 1). Done by the
-    # sensor's readout flips, so the rolling-shutter direction is flipped too. Use it when
-    # a camera is mounted upside down relative to the other. Re-calibrate after changing.
-    rotate180: tuple[bool, bool] = (False, False)   # flip camera 1 so it matches camera 0
-    rotate90_cw: int = 0                            # then turn both images 90 deg clockwise
+    # 180 deg image rotation per camera
+    rotate180: tuple[bool, bool] = (False, False)
+    rotate90_cw: int = 0                            # 90 deg clockwise turns, both images
 
 
 @dataclass
@@ -84,7 +67,7 @@ class RecordConfig:
 class VisionConfig:
     calibration_file: Path = ROOT / "calibration" / "stereo.npz"
 
-    # --- Stereo detection and matching (vision.match_stereo) ---
+    # matching
     detector: str = "sift"              # "sift" (DoG keypoints) or "shi_tomasi" (corners)
     max_corners: int = 600              # features detected in the rectified left image
     sift_contrast: float = 0.01         # SIFT contrastThreshold: lower = more, weaker keypoints
@@ -108,7 +91,7 @@ class VisionConfig:
     max_disparity_px: float = 1000.0
     orb_features: int = 2000            # coarse matching when there is no prior
 
-    # --- Disparity-plane fit (vision.measure_from_features) ---
+    # plane fit
     min_features: int = 20              # N_min in the report
     ransac_iters: int = 200
     ransac_thresh_px: float = 0.75      # disparity residual for a RANSAC inlier
@@ -116,11 +99,7 @@ class VisionConfig:
     R_floor_deg: tuple[float, float] = (0.0, 0.0)  # extra 1-sigma (roll, pitch) added to
                                         # R_k, e.g. from the Monte Carlo simulation
 
-    # --- Test rig: which attitude angle the stepper drives ---
     rig_axis: str = "roll"              # "roll" (motor axis = body x) or "pitch" (body y)
-
-    # --- tracking.py (not part of the report formulation) ---
-    ransac_reproj_px: float = 1.0
 
 
 @dataclass

@@ -1,24 +1,11 @@
 """
 Record a run: the platform sweeps while both cameras capture at 10 Hz.
 
-    python main.py --sweep 30 --cycles 2          # sweep -30..+30 deg twice
-    python main.py --no-motor --duration 10       # cameras only
-    python main.py --sweep 20 --live              # also print live visual roll/pitch
+    python main.py --sweep 30 --cycles 2       sweep -30..+30 deg twice
+    python main.py --no-motor --duration 10    cameras only
+    python main.py --sweep 20 --live           also print the visual roll/pitch
 
-Everything is saved to data/<timestamp>/:
-    frames/000123_0.png, frames/000123_1.png   images (camera 0 / 1)
-    frames.csv       per pair: timestamps, sync offset, exposure, file names
-    stepper.csv      every motor step: (t_ns, steps)
-    groundtruth.csv  platform angle at each frame (interpolated from stepper.csv)
-    config.json      settings used for the run
-
-Then analyse it offline (Pi or PC):   python analyze.py data/<timestamp>
-
-Processes:
-    stepper   -> own process (precise step timing, see stepper.py)
-    cameras   -> libcamera threads, pairs collected here in the main loop
-    writing   -> background threads (PNG/JPEG encoding releases the GIL)
-    --live    -> vision in a separate process, never blocks capture
+Writes the images, frames.csv, stepper.csv, groundtruth.csv and config.json to data/<time>/.
 """
 from __future__ import annotations
 
@@ -40,7 +27,6 @@ from config import CONFIG
 from timebase import now_ns
 
 
-# --------------------------------------------------------------------------
 class FrameWriter:
     """Writes images in background threads so capture never waits for the disk."""
     def __init__(self, folder: Path, fmt: str, n_threads: int, maxsize: int, jpeg_q: int,
@@ -117,7 +103,6 @@ def _live_estimate(img0, img1):
     return m.valid, m.roll_deg, m.pitch_deg, m.height_m, m.n_inliers
 
 
-# --------------------------------------------------------------------------
 def record(args) -> Path:
     from camera import StereoCamera
     from stepper import Stepper
@@ -137,8 +122,7 @@ def record(args) -> Path:
         print(f"[live] No calibration at {cfg.vision.calibration_file} - live roll/pitch "
               "disabled. Run: python calibrate.py capture && python calibrate.py compute")
         args.live = False
-    # "spawn" starts a fresh Python for the live vision. The default ("fork") copies the
-    # running program including libcamera's threads, which can hang the child or shutdown.
+    # "spawn": a fork copies libcamera's threads and can hang
     live_pool = ProcessPoolExecutor(1, mp_context=mp.get_context("spawn")) if args.live else None
     live_future = None
 

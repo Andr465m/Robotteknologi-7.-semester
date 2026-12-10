@@ -1,12 +1,7 @@
 #!/usr/bin/env python3
-"""Scale the rc_cessna_stereo plane to another wing span (setup.sh runs it at every start).
+"""Scale the rc_cessna_stereo plane to another wing span (Froude scaling).
 
-Froude scaling with s = span / 1 m: length x s, time and speed x sqrt(s), mass x s^3,
-inertia x s^5. The scaled plane flies like the small one in slow motion, and the PX4
-tuning is scaled the same way. Writes models/rc_cessna_stereo_scaled/ (model.sdf,
-plane.env: PX4 parameters and spawn height) and config/plane.yaml (baseline, vision
-reference height).
-
+Writes models/rc_cessna_stereo_scaled/ and config/plane.yaml.
 Usage: make_plane.py [--span 4.8] [--baseline <0.96 x span>]
 """
 import argparse

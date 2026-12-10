@@ -1,10 +1,7 @@
 #!/usr/bin/env python3
-"""Offline evaluation of the attitude EKF on synthetic flights (no ROS, no Gazebo): observability
-rank, Monte Carlo NEES/NIS consistency, sensitivity to vision noise, rate, gyro bias and outages,
-and the vision delay compensation.
+"""Offline evaluation of the attitude EKF on synthetic flights.
 
     python3 offline_eval.py [--runs 30] [--out logs/offline_eval]
-Writes figures (PDF + PNG), tables.md and results.json.
 """
 import argparse
 import json
@@ -41,7 +38,7 @@ STATES = ['roll', 'pitch', 'yaw', 'b_p', 'b_q', 'b_r', 'b_mx', 'b_my', 'b_mz']
 COLOURS = {'truth': 'k', 'ekf': 'tab:blue', 'gyro': 'tab:orange', 'vision': 'tab:green'}
 
 
-# ------------------------------------------------------------------ flights
+# flights
 def smooth(t, t0, t1):
     s = np.clip((t - t0) / (t1 - t0), 0, 1)
     return s * s * (3 - 2 * s)
@@ -49,9 +46,8 @@ def smooth(t, t0, t1):
 
 def flight(T, dt=DT, legs=((0, 0), (25, 15), (85, 0), (115, -20), (170, 0), (200, 25), (260, 0)),
            climb=((0, 20, 8.0),)):
-    """Coordinated flight: bank angle steps at the given times [s, deg] (2 s
-    transitions), pitch = climbs + 2 deg. Returns t, attitude (n x 3), body rates
-    (n x 3) and throttle (n), consistent through the ZYX Euler kinematics."""
+    """Coordinated flight: bank angle steps at the given times [s, deg] (2 s transitions), pitch =
+    climbs + 2 deg."""
     t = np.arange(0, T, dt)
     phi = np.full_like(t, RAD(legs[0][1]))
     for (_, a0), (t1, a1) in zip(legs, legs[1:]):
@@ -129,9 +125,9 @@ def rmse(e, mask):
     return float(np.sqrt(np.nanmean(e[mask] ** 2)))
 
 
-# ------------------------------------------------------------- observability
+# observability
 def observability(results):
-    """Rank tests of the linearised error model (Robot Mobility lecture 4)."""
+    """Rank tests of the linearised error model."""
     x0 = np.zeros(N)
     A0, _ = kinematics_jacobians(x0, np.zeros(3))
     H_vis = np.hstack([np.eye(2), np.zeros((2, N - 2))])
@@ -191,7 +187,7 @@ def observability(results):
     return rows
 
 
-# --------------------------------------------------------------- Monte Carlo
+# Monte Carlo
 def monte_carlo(runs, results, out):
     print(f'Monte Carlo: {runs} flights of 240 s ...')
     sims = [run(seed) for seed in range(runs)]

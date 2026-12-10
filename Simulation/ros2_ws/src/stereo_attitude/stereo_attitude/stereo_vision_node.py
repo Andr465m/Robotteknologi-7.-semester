@@ -131,8 +131,8 @@ class StereoVisionNode(Node):
         self.pub_debug.publish(msg)
 
     def publish_preview(self, left_msg, col, row, d):
-        """Small colour JPEG at preview_rate (sim time), small enough for every rosbag.
-        col, row are in full-resolution pixels."""
+        """Small colour JPEG at preview_rate (sim time), small enough for every rosbag. col, row are
+        in full-resolution pixels."""
         t = left_msg.header.stamp.sec + 1e-9 * left_msg.header.stamp.nanosec
         if self.preview_every <= 0 or t - self.last_preview < self.preview_every:
             return

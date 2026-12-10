@@ -1,12 +1,7 @@
 #!/usr/bin/env python3
-"""Gazebo world of a real place: surface model (DSM) as a tiled 3-D mesh with an aerial photo.
+"""Gazebo world of a real place: a height model as a tiled mesh with an aerial photo.
 
-Sources: nl (AHN + PDOK, open), dk (DHM + GeoDanmark, needs DATAFORSYNINGEN_TOKEN in
-Simulation/.env), global (Copernicus GLO-30 + Esri World Imagery). Writes
-models/<site>_terrain/, worlds/<site>.sdf, worlds/<site>.env (spawn heading) and
-config/world_<site>.yaml (Earth field for the EKF). Origin: the take-off point, x east,
-y north. Collision is a flat box at z = 0: the plane does not hit trees or hills.
-
+Writes models/<site>_terrain/, worlds/<site>.sdf|env and config/world_<site>.yaml.
 Usage: make_terrain.py [--site teuge|pokrovsk|aau] [--size] [--gsd] [--grid] [--if-missing]
 """
 import argparse
@@ -71,11 +66,7 @@ WGS84_A, WGS84_F = 6378137.0, 1 / 298.257223563
 
 
 class LocalFrame:
-    """Local east/north [m] around the origin <-> lat/lon and map projections.
-
-    East/north are on the tangent plane (WGS84 radii at the origin): over 6 km
-    from the origin that is good to a few metres, as Gazebo's own conversion.
-    """
+    """Local east/north [m] around the origin <-> lat/lon and map projections."""
 
     def __init__(self, lat, lon):
         self.lat0, self.lon0 = lat, lon
@@ -89,8 +80,7 @@ class LocalFrame:
                 self.lon0 + np.degrees(np.asarray(east, float) / self.n))
 
     def mercator(self, east, north):
-        """EPSG:3857 x, y. Its scale changes with the latitude (0.3 % over 6 km at 57 deg N),
-        so every point is converted, not just a corner and a scale factor."""
+        """EPSG:3857 x, y."""
         lat, lon = self.latlon(east, north)
         return (R_MERCATOR * np.radians(lon),
                 R_MERCATOR * np.log(np.tan(np.pi / 4 + np.radians(lat) / 2)))
@@ -143,9 +133,7 @@ def dk_token():
 
 
 def download_photo(source, frame, west, south, east, north, px, pieces=1):
-    """JPEG of the box (local metres), px x px pixels, north up, in EPSG:3857. Large
-    photos are put together from pieces x pieces requests (split evenly in EPSG:3857,
-    so the mosaic covers exactly the same box)."""
+    """JPEG of the box (local metres), px x px pixels, north up, in EPSG:3857."""
     x0, y0, x1, y1 = frame.mercator_bbox(west, south, east, north)
     if pieces == 1:
         return download_mercator(source, (x0, y0, x1, y1), px)
@@ -175,8 +163,8 @@ def download_mercator(source, box, px):
 
 
 def nl_dsm(frame, west, north, n, chunk=1000):
-    """AHN heights [m above sea level] on an n x n grid of NL_DSM_RES pixels from (west, north);
-    row 0 is north. Missing data (water) is NaN. Downloaded in chunk x chunk pixels."""
+    """AHN heights [m above sea level] on an n x n grid of NL_DSM_RES pixels from (west, north); row
+    0 is north."""
     crs = 'http://www.opengis.net/def/crs/EPSG/0/3857'
     dsm = np.full((n, n), np.nan, np.float32)
     for r0 in range(0, n, chunk):
@@ -216,8 +204,7 @@ def sample(raster, col, row):
 
 
 def dk_heights(frame, east, north, chunk=500):
-    """DHM surface model on the given points, via UTM 32 (the DHM's own grid). Blocks of
-    2.5 km: the server resamples the 0.4 m lidar grid and times out on larger ones."""
+    """DHM surface model on the given points, via UTM 32 (the DHM's own grid)."""
     x, y = utm32(*frame.latlon(east, north))
     pad = 3 * DK_DSM_RES
     x0, y1 = math.floor((x.min() - pad) / DK_DSM_RES) * DK_DSM_RES, math.ceil((y.max() + pad) / DK_DSM_RES) * DK_DSM_RES
@@ -247,8 +234,8 @@ def dk_heights(frame, east, north, chunk=500):
 
 
 def glo30_heights(frame, east, north):
-    """Copernicus GLO-30 on the given points: 1 x 1 deg tiles, the first pixel centred
-    on the tile's north-west corner, 1/3600 deg rows (columns wider north of 50 deg)."""
+    """Copernicus GLO-30 on the given points: 1 x 1 deg tiles, the first pixel centred on the tile's
+    north-west corner, 1/3600 deg rows (columns wider north of 50 deg)."""
     lat, lon = frame.latlon(east, north)
     out = np.full(lat.shape, np.nan, np.float32)
     for tlat in range(math.floor(lat.min()), math.floor(lat.max()) + 1):
@@ -266,8 +253,8 @@ def glo30_heights(frame, east, north):
 
 
 def surface_heights(source, frame, size, grid):
-    """DSM on the mesh grid: (n, n) with n = size/grid + 1, row 0 = south edge, and the
-    water fraction (NaN in the data: no lidar return; put low and flat)."""
+    """DSM on the mesh grid: (n, n) with n = size/grid + 1, row 0 = south edge, and the water
+    fraction (NaN in the data: no lidar return; put low and flat)."""
     if source == 'nl':
         h = nl_heights(frame, size, grid)
     else:
@@ -280,13 +267,7 @@ def surface_heights(source, frame, size, grid):
 
 
 def write_glb(path, pos, uv, tri):
-    """Minimal binary glTF: one mesh with positions, normals, UVs and indices.
-
-    Gazebo loads glTF as it is (no Y-up conversion), so positions are in the
-    model frame (z up). UV (0, 0) is the top-left of the texture. All normals
-    point up: the photo already contains the light and shadows, and real
-    normals would shade it a second time.
-    """
+    """Minimal binary glTF: one mesh with positions, normals, UVs and indices."""
     pos = np.asarray(pos, np.float32)
     uv = np.asarray(uv, np.float32)
     nrm = np.tile(np.float32([0, 0, 1]), (len(pos), 1))
@@ -318,8 +299,8 @@ def write_glb(path, pos, uv, tri):
 
 
 def grid_mesh(frame, z, west, south, step, bbox):
-    """Mesh of the height grid z ((m+1) x (m+1), row 0 = south) with its south-west corner at
-    (west, south). UVs map each vertex into the photo of the EPSG:3857 box bbox (v = 0 north)."""
+    """Mesh of the height grid z ((m+1) x (m+1), row 0 = south) with its south-west corner at (west,
+    south)."""
     m = z.shape[0] - 1
     rows, cols = np.mgrid[0:m + 1, 0:m + 1]
     east, north = west + cols * step, south + rows * step

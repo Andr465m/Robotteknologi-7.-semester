@@ -18,13 +18,13 @@ ACCEPTED, REJECTED, DISTURBED = 'accepted', 'rejected', 'disturbed'
 
 
 def euler_rates(phi, theta, p, q, r):
-    """Body rates -> (phi_dot, theta_dot, psi_dot), eq. 5.56-5.57."""
+    """Body rates -> (phi_dot, theta_dot, psi_dot)."""
     s = q * np.sin(phi) + r * np.cos(phi)
     return p + s * np.tan(theta), q * np.cos(phi) - r * np.sin(phi), s / np.cos(theta)
 
 
 def kinematics_jacobians(x, gyro):
-    """A = d(x_dot)/dx (eq. 5.58 extended) and B_u = d(x_dot)/du."""
+    """A = d(x_dot)/dx and B_u = d(x_dot)/du."""
     phi, theta = x[0], x[1]
     p, q, r = np.asarray(gyro) - x[3:6]
     sp, cp, ct, st, tt = np.sin(phi), np.cos(phi), np.cos(theta), np.sin(theta), np.tan(theta)
@@ -95,8 +95,8 @@ class VisionDelay:
 
 
 class VisionConsistency:
-    """Do the last n vision frames agree with each other (carried forward with the raw gyro)?
-    Only a consistent run may start or restart the filter."""
+    """Do the last n vision frames agree with each other (carried forward with the raw gyro)? Only a
+    consistent run may start or restart the filter."""
 
     def __init__(self, n_frames=3, tol=np.radians(2.0), max_gap=1.0, horizon=2.0):
         self.n_frames, self.tol, self.max_gap, self.horizon = n_frames, tol, max_gap, horizon
@@ -182,8 +182,8 @@ class AttitudeEKF:
         self.align_yaw(y_mag)
 
     def align_yaw(self, y_mag):
-        """Yaw from the magnetometer, with the covariance (and the yaw <-> tilt, b_m
-        correlations) from linear error propagation."""
+        """Yaw from the magnetometer, with the covariance (and the yaw <-> tilt, b_m correlations)
+        from linear error propagation."""
         m = np.asarray(y_mag) - self.x[6:9]
         phi, theta = self.x[:2]
 
@@ -204,8 +204,7 @@ class AttitudeEKF:
         self.P[2, 6:9] = self.P[6:9, 2] = -J_m @ P_bb
 
     def reset_tilt(self, phi, theta):
-        """Restart roll/pitch from vision after losing the lock. Yaw and b_m are kept (a new
-        yaw would lose its b_m correlation); the gyro bias, which caused the loss, is widened."""
+        """Restart roll/pitch from vision after losing the lock."""
         self.x[:2] = phi, theta
         self.P[:2, :] = self.P[:, :2] = 0.0
         self.P[:2, :2] = self.R_vision

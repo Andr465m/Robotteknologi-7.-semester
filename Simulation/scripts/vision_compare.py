@@ -1,14 +1,7 @@
 #!/usr/bin/env python3
-"""Offline comparison of the stereo matchers (KLT, ORB, SIFT) on the map photos.
-
-Synthetic stereo pairs: a random patch of the terrain photo at the camera's ground
-resolution is the left image; the right image is it shifted by the disparity plane
-of a flat ground at a known roll/pitch and height (+ 1.5 grey levels of noise). The
-same plane fit as in flight turns the matches into roll/pitch. Needs no ROS or Gazebo.
+"""Offline comparison of the stereo matchers (KLT, ORB, SIFT) on synthetic pairs from the map photos.
 
     python3 vision_compare.py [--pairs 15] [--maps pokrovsk aau] [--matchers sift orb klt] [--scale 0.5]
-
-Writes vision_compare.csv, report/vision_compare.pdf|png and paper/vision_compare.pdf|png.
 """
 import argparse
 import os
@@ -48,7 +41,7 @@ def stereo_pair(photo, h, roll, pitch, rng):
     left = cv2.resize(photo[y0:y0 + ch, x0:x0 + cw].astype(np.float32), None, fx=s, fy=s, interpolation=interp)[:H, :W]
     n = np.array([-np.sin(pitch), np.sin(roll) * np.cos(pitch), np.cos(roll) * np.cos(pitch)]) * B / h
     u, v = np.meshgrid(np.arange(W) - W / 2, -(np.arange(H) - H / 2))
-    d = n[0] * v + n[1] * u + n[2] * F               # eq. 5.50
+    d = n[0] * v + n[1] * u + n[2] * F
     map_x = (np.arange(W)[None, :] + d).astype(np.float32)
     map_y = np.repeat(np.arange(H, dtype=np.float32)[:, None], W, axis=1)
     right = cv2.remap(left, map_x, map_y, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REFLECT)
