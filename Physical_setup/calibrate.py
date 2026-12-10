@@ -1,27 +1,12 @@
 """
 Stereo calibration with a printed checkerboard.
 
-Step 1 - each camera alone (on the Pi), so the WHOLE image of each camera is covered:
-    python calibrate.py capture --cam 0 --cols 9 --rows 6 --fresh
+    python calibrate.py capture --cam 0 --cols 9 --rows 6 --fresh   one camera, ~40 images
     python calibrate.py capture --cam 1 --cols 9 --rows 6 --fresh
-    Aim for 40 images each: all corners of the image, and TILT the board 30-45 deg
-    left, right, forward and back. Without tilt the focal length cannot be found.
+    python calibrate.py capture --cols 9 --rows 6 --fresh           both cameras, 25-40 pairs
+    python calibrate.py compute --cols 9 --rows 6 --square 0.025    -> calibration/stereo.npz
 
-Step 2 - both cameras together:
-    python calibrate.py capture --cols 9 --rows 6 --fresh
-    A pair is saved automatically whenever the board is found in BOTH images and
-    held still (at most one every 1.5 s). Ctrl+C to stop. Aim for 25-40 pairs.
-    The status line and calibration/preview.jpg show tilt and coverage so far.
-
-Step 3 - compute (Pi or PC):
-    python calibrate.py compute --cols 9 --rows 6 --square 0.025
-    Writes calibration/stereo.npz (commit this file!).
-
---cols/--rows are INNER corners (a board with 10 x 7 squares has 9 x 6).
---square is the square size in METRES - measure the printout with a ruler.
-
-Re-calibrate whenever a camera moves, the focus (LensPosition) changes or the
-resolution changes.
+--cols/--rows: inner corners, --square: square size [m]. Tilt the board 30-45 deg in all directions.
 """
 from __future__ import annotations
 
@@ -72,8 +57,7 @@ def board_points(pattern, square: float = 1.0) -> np.ndarray:
 
 
 def homography_error(corners, pattern) -> float:
-    """RMS (px) of the corners against the best flat board. Needs no calibration, so it
-    exposes wrong detections before they can spoil the focal length."""
+    """RMS (px) of the corners against the best flat board."""
     obj = board_points(pattern)[:, :2]
     pts = corners.reshape(-1, 2).astype(np.float32)
     H, _ = cv2.findHomography(obj, pts)
@@ -129,8 +113,7 @@ class ViewStats:
 
 
 def write_preview(cams, small, found, pattern, speed, saved, stats) -> None:
-    """Both camera views side by side with detected corners -> calibration/preview.jpg.
-    Open it in VS Code: it refreshes by itself while capturing."""
+    """Both camera views side by side with detected corners -> calibration/preview.jpg."""
     views = []
     for i, sm, (ok, cc) in zip(cams, small, found):
         v = cv2.cvtColor(sm, cv2.COLOR_GRAY2BGR)
@@ -274,8 +257,7 @@ def capture(pattern, n_max: int, interval_s: float, fresh: bool = False,
 
 
 def solve_intrinsics(cam: int, views, objp, size, fix_focal: float | None):
-    """Robust single-camera calibration. views: [(name, corners)].
-    Views that disagree with the rest are removed. Returns rms, K, D, set of bad names."""
+    """Robust single-camera calibration. views: [(name, corners)]."""
     views, bad = list(views), set()
     if fix_focal is None:
         K_in, D_in, fl = None, None, 0
@@ -326,10 +308,7 @@ def compute(pattern, square_m: float, out: Path, reject: bool = True,
     files0 = sorted(glob.glob(str(IMG_DIR / "pair_*_0.png")))
     objp = board_points(pattern, square_m)
 
-    # A board with an odd x odd (or even x even) number of inner corners looks the same
-    # after a 180 deg rotation, so the two cameras may number the corners in opposite
-    # order. The cameras are nearly parallel, so the first->last corner direction must
-    # agree in both images; if not, camera 1's order is reversed (= 180 deg rotation).
+    # A symmetric board looks the same turned 180 deg: the corner order must agree in both images
     symmetric = (pattern[0] % 2) == (pattern[1] % 2)
     if symmetric:
         print(f"Note: a {pattern[0]}x{pattern[1]} board is 180-degree symmetric - "
@@ -367,8 +346,7 @@ def compute(pattern, square_m: float, out: Path, reject: bool = True,
         raise SystemExit("Need at least 10 good pairs (25+ recommended)")
 
     if fix_focal is not None:
-        # Boards seen almost flat cannot separate focal length from distance. Use an assumed
-        # focal length, the image centre, and only the first radial distortion term (k1).
+        # Nearly flat views do not give f: assume f and the image centre, and fit only k1
         print(f"NOTE: focal length FIXED at {fix_focal:.0f} px (assumed, not measured) - angles "
               "and heights are only as good as this value. Recapture with tilted boards.")
     pair_meta = check_meta(IMG_DIR, size)
@@ -415,8 +393,7 @@ def compute(pattern, square_m: float, out: Path, reject: bool = True,
             criteria=(cv2.TERM_CRITERIA_EPS + cv2.TERM_CRITERIA_MAX_ITER, 200, 1e-7))
         return r, R_, T_, np.sqrt((np.asarray(pv) ** 2).mean(axis=1))   # per-pair RMS (px)
 
-    # Stereo fit; pairs that disagree with the rest (board moved between the two
-    # images, glare, bent board) are removed and the fit repeated.
+    # Stereo fit, repeated without the pairs that disagree with the rest
     idx = list(range(len(obj)))
     rms, R, T, per = stereo(idx)
     rms_all = rms

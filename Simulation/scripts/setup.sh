@@ -21,12 +21,15 @@ WORLD=${PX4_GZ_WORLD:-stereo_field}
 python3 $A/scripts/make_terrain.py --site $WORLD --if-missing
 python3 $A/scripts/make_plane.py --span ${PLANE_SPAN:-4.8} ${PLANE_BASELINE:+--baseline $PLANE_BASELINE}
 
+# a correct link is kept: on a Windows drive (WSL) a link to a folder cannot be replaced
+link() { [ "$(readlink "$2")" = "$1" ] || ln -sfn "$1" "$2"; }
 for m in $A/models/*/; do
-  ln -sfn ../../../../../models/$(basename $m) $GZ/models/$(basename $m)
+  n=$(basename $m); t=$n
+  [ $n = rc_cessna_stereo ] && t=rc_cessna_stereo_scaled
+  link ../../../../../models/$t $GZ/models/$n
 done
-ln -sfn ../../../../../models/rc_cessna_stereo_scaled $GZ/models/rc_cessna_stereo
 for w in $A/worlds/*.sdf; do
-  ln -sfn ../../../../../worlds/$(basename $w) $GZ/worlds/$(basename $w)
+  link ../../../../../worlds/$(basename $w) $GZ/worlds/$(basename $w)
 done
 
 TEX=$A/models/stereo_field_ground/materials/textures/ground.png

@@ -17,12 +17,12 @@ GYRO_BIAS = np.array([0.01, -0.008, 0.005])
 
 
 def synthetic_features(roll, pitch, h, n=300, pixel_noise=0.1, seed=0):
-    """Ground points seen by the down-looking stereo pair, eq. 5.45 - 5.49."""
+    """Ground points seen by the down-looking stereo pair."""
     rng = np.random.default_rng(seed)
-    n_body = euler_to_rotmat(roll, pitch, 0.3).T @ [0, 0, 1]     # eq. 5.47
+    n_body = euler_to_rotmat(roll, pitch, 0.3).T @ [0, 0, 1]
     u = rng.uniform(-320, 320, n)
     v = rng.uniform(-240, 240, n)
-    Z = h * F / (n_body[0] * v + n_body[1] * u + n_body[2] * F)  # eq. 5.48
+    Z = h * F / (n_body[0] * v + n_body[1] * u + n_body[2] * F)
     d = F * B / Z + rng.normal(0, pixel_noise, n)
     return u, v, d
 
@@ -37,8 +37,8 @@ def smooth(t, t0, t1):
 
 
 def flight(T=150.0, dt=1 / 250, V=15.0):
-    """Climb wings level at full throttle, roll into a 15 deg coordinated circle at
-    65 % throttle, then a full-throttle climb inside the circle (100 - 110 s)."""
+    """Climb wings level at full throttle, roll into a 15 deg coordinated circle at 65 % throttle,
+    then a full-throttle climb inside the circle (100 - 110 s)."""
     t = np.arange(0, T, dt)
     phi = math.radians(15) * smooth(t, 20, 25)
     theta = (math.radians(8) * (1 - smooth(t, 18, 22)) + math.radians(2) * smooth(t, 18, 22)
@@ -93,8 +93,8 @@ def test_plane_fit_rejects_outliers():
 
 
 def stereo_pair(roll, pitch, h, W=640, H=480, seed=0):
-    """Left: a low-contrast random texture (as a field from 1 km); right: the same
-    shifted by the disparity plane of a flat ground seen at roll/pitch (eq. 5.49)."""
+    """Left: a low-contrast random texture (as a field from 1 km); right: the same shifted by the
+    disparity plane of a flat ground seen at roll/pitch."""
     import cv2
     rng = np.random.default_rng(seed)
     tex = cv2.GaussianBlur(rng.normal(0, 1, (H, W)).astype(np.float32), (0, 0), 2.0)
@@ -166,8 +166,8 @@ def test_initial_yaw_from_magnetometer():
 
 
 def test_straight_flight_keeps_yaw_honest():
-    """Without turns, yaw and b_m cannot be separated: the filter must say so
-    (large yaw std, error inside it), also after a vision re-initialisation."""
+    """Without turns, yaw and b_m cannot be separated: the filter must say so (large yaw std, error
+    inside it), also after a vision re-initialisation."""
     rng = np.random.default_rng(0)
 
     def mag():
@@ -188,8 +188,8 @@ def test_straight_flight_keeps_yaw_honest():
 
 
 def test_ekf_estimates_yaw_and_both_biases():
-    """GNSS-free flight with a biased gyro and an iron offset that steps with the
-    throttle: vision + magnetometer find the attitude, the gyro bias and b_m."""
+    """GNSS-free flight with a biased gyro and an iron offset that steps with the throttle: vision +
+    magnetometer find the attitude, the gyro bias and b_m."""
     rng = np.random.default_rng(1)
     t, dt, att, rates, throttle = flight()
 
@@ -222,8 +222,8 @@ def test_ekf_estimates_yaw_and_both_biases():
 
 
 def test_gyro_bias_step_does_not_lock_out_the_vision():
-    """A sudden gyro bias step during a short vision gap: without the bias-jump
-    handling the NIS gate rejects every following (correct) vision update."""
+    """A sudden gyro bias step during a short vision gap: without the bias-jump handling the NIS gate
+    rejects every following (correct) vision update."""
     def fly(vision_max_rejects):
         rng = np.random.default_rng(3)
         t, dt, att, rates, _ = flight(T=100.0)
@@ -247,8 +247,8 @@ def test_gyro_bias_step_does_not_lock_out_the_vision():
 
 
 def test_vision_delay_brings_the_measurement_to_now():
-    """Rolling at 50 deg/s: a 60 ms old roll measurement is 3 deg behind; after the
-    extrapolation it matches the current attitude."""
+    """Rolling at 50 deg/s: a 60 ms old roll measurement is 3 deg behind; after the extrapolation it
+    matches the current attitude."""
     delay, dt, rate = VisionDelay(), 1 / 250, math.radians(50)
     t = np.arange(0, 1, dt)
     for ti in t:
@@ -261,8 +261,7 @@ def test_vision_delay_brings_the_measurement_to_now():
 
 
 def feed_consistency(frames, rate_deg=(0.0, -1.0), dt=1 / 250, lag=0.15):
-    """Constant body pitch-down rate; frames = [(t_image, [roll, pitch] or None for the
-    truth)]. Returns the consistency flag of every frame."""
+    """Constant body pitch-down rate; frames = [(t_image, [roll, pitch] or None for the truth)]."""
     check, rate, t, out = VisionConsistency(), np.radians(rate_deg), 0.0, []
     for t_image, y in frames:
         while t < t_image + lag:                        # gyro up to when the frame arrives
@@ -274,8 +273,7 @@ def feed_consistency(frames, rate_deg=(0.0, -1.0), dt=1 / 250, lag=0.15):
 
 
 def test_vision_consistency_skips_a_bad_first_frame():
-    """The stereo_field flight: the first fix after take-off was 18 deg off in pitch.
-    It never starts the filter; three good frames in a row do."""
+    """The stereo_field flight: the first fix after take-off was 18 deg off in pitch."""
     frames = [(0.0, [-0.3, -4.5])] + [(0.1 * k, None) for k in range(1, 5)]
     assert feed_consistency(frames) == [False, False, False, True, True]
 

@@ -10,11 +10,7 @@ import numpy as np
 
 
 class KltMatcher:
-    """Shi-Tomasi corners tracked left -> right with pyramidal Lucas-Kanade.
-
-    Rectified stereo is a horizontal optical flow, and LK solves it to sub-pixel
-    precision without descriptors. CLAHE first, so low-contrast fields still give
-    corners; a forward-backward check drops tracks that slipped."""
+    """Shi-Tomasi corners tracked left -> right with pyramidal Lucas-Kanade."""
 
     def __init__(self, n_features=1500, quality=0.005, min_distance=20, window=21, levels=3,
                  max_fb_error=0.3, max_row_diff=1.5, min_disparity=0.5, max_disparity=80.0):
@@ -121,8 +117,7 @@ def ransac_plane(Phi, d, threshold, iterations, rng):
 
 
 def fit_disparity_plane(u, v, d, f, baseline=1.0, threshold=0.5, iterations=100, rng=None):
-    """RANSAC + least squares fit of d = a v + b u + c (eq. 5.49, 5.51); roll/pitch
-    from the plane normal (eq. 5.50, 5.52)."""
+    """RANSAC + least squares fit of d = a v + b u + c; roll/pitch from the plane normal."""
     u, v, d = np.asarray(u, float), np.asarray(v, float), np.asarray(d, float)
     if len(d) < 3:
         return None

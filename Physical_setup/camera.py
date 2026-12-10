@@ -1,23 +1,4 @@
-"""
-Synchronised capture from two Camera Module 3s on the Raspberry Pi 5.
-
-Uses Raspberry Pi's software camera synchronisation: camera 0 is the sync
-"server", camera 1 the "client". Once synchronised, the frame start times
-match within tens of microseconds. Exposure, gain, white balance and focus
-are fixed so both cameras behave identically and the calibration stays valid.
-
-Usage:
-    from camera import StereoCamera
-    with StereoCamera() as cam:
-        pair = cam.capture_pair()
-        print(pair.dt_us, pair.img0.shape)
-
-Every pair carries the exact sensor timestamps (ns, start of exposure) on the
-same clock as the stepper log (see timebase.py).
-
-ReplayCamera offers the same interface for recorded runs, so the main loop
-can be tested on a PC without cameras.
-"""
+"""Synchronised capture from two Camera Module 3s, and playback of recorded runs."""
 from __future__ import annotations
 
 import csv
@@ -116,7 +97,6 @@ class StereoCamera:
         if self._use_sync:
             self._wait_for_sync()
 
-    # ------------------------------------------------------------------
     def _wait_for_sync(self) -> None:
         # The server waits SyncFrames frames (libcamera default 100) before sync is ready
         frames = self.cfg.sync_frames
@@ -137,9 +117,7 @@ class StereoCamera:
         self._settle()
 
     def _settle(self, n_good: int = 5, max_pairs: int = 50) -> None:
-        """Discard pairs until n_good consecutive pairs are within max_pair_offset_us.
-        The client camera can need a few frames after 'SyncReady' to line up, and the
-        buffers may still hold older, unsynchronised frames."""
+        """Discard pairs until n_good consecutive pairs are within max_pair_offset_us."""
         good = 0
         for k in range(max_pairs):
             img0, md0 = self._grab(0)
@@ -184,8 +162,7 @@ class StereoCamera:
         return pair
 
     def check_clock(self) -> float:
-        """Latency (ms) between frame timestamp and now. Should be ~20-150 ms.
-        A huge or negative value means the clocks do not match."""
+        """Latency (ms) between frame timestamp and now."""
         _, md = self._grab(0)
         lat_ms = (now_ns() - md["SensorTimestamp"]) / 1e6
         print(f"[camera] frame -> now latency: {lat_ms:.1f} ms")

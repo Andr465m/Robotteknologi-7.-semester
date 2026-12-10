@@ -1,48 +1,13 @@
-r"""
-Vision-aided roll and pitch from the DISPARITY PLANE.
+"""
+Roll and pitch from the disparity plane d = a v + b u + c of a stereo pair.
 
-Implements the report section "Attitude from the disparity plane" exactly:
+Body frame FRD, cameras looking down, baseline along body y. In the rectified left image:
 
-    stereo detection & matching  ->  N features (u_i, v_i, d_i)
-    disparity plane              ->  d = a v + b u + c           (eq:dispplane)
-    least squares                ->  [a b c]^T = (Phi^T Phi)^-1 Phi^T d,
-                                     Phi = [v_i  u_i  1]
-    normal                       ->  n_hat = [a, b, c/f] / ||[a, b, c/f]||
-    attitude                     ->  phi_vis   = atan2(n_y, n_z)
-                                     theta_vis = -arcsin(n_x)      (eq:visangles)
+    u = x - c_x            towards body +y (right wing)
+    v = c_y - y            towards body +x (image top = forward)
+    d = x_left - x_right
 
-plus what the filter needs around it:
-    * RANSAC on (u, v, d) before the least-squares fit (features off the ground plane)
-    * R_k: per-frame measurement covariance of [phi_vis, theta_vis], propagated from
-      the LS covariance  Cov([a b c]) = s^2 (Phi^T Phi)^-1  plus a constant floor
-      (e.g. from the Monte Carlo simulation) for errors with no closed form
-    * N_min check (report: frames with fewer features are skipped)
-    * h = B / ||[a, b, c/f]||  (not needed for the attitude, reported as a by-product)
-
-Pure functions - numpy + OpenCV only, no Pi hardware - so it runs on any PC.
-
----------------------------------------------------------------------------
-CONVENTIONS (report section "Reference frames")
----------------------------------------------------------------------------
-Body frame FRD. Optical axis along body z (down). Baseline along body y,
-left camera at y = -B/2, right camera at y = +B/2.
-
-All image quantities are taken in the RECTIFIED LEFT image, relative to the
-principal point (c_x, c_y), with the rectified focal length f:
-
-    u = x - c_x          positive towards body +y  (right wing)
-    v = c_y - y          positive towards body +x  (FORWARD = towards the image TOP)
-    d = x_left - x_right (> 0)
-
-!! v is measured UPWARD. For a real (non-mirrored) camera looking down with the
-!! image's right side towards the right wing, pixel rows y increase towards the
-!! TAIL. Using v = y - c_y instead would flip the sign of theta_vis. Mount the
-!! cameras so the image top points forward (or set R_mount, see below).
-
-Left/right is detected from the calibration, so camera 0 may be either one.
-Small mounting errors between the ideal frame above and the true body/IMU frame
-can be given as a rotation `R_mount` in the calibration file
-(n_body = R_mount @ n_hat). Default: identity.
+    n = [a, b, c/f] / ||[a, b, c/f]||,  roll = atan2(n_y, n_z),  pitch = -arcsin(n_x)
 """
 from __future__ import annotations
 
@@ -55,9 +20,7 @@ import numpy as np
 from config import CONFIG, VisionConfig
 
 
-# ==========================================================================
 # Calibration
-# ==========================================================================
 @dataclass
 class StereoCalibration:
     K0: np.ndarray
@@ -130,9 +93,7 @@ def rectify_left_right(img0, img1, calib: StereoCalibration):
     return (r0, r1) if calib.cam0_is_left else (r1, r0)
 
 
-# ==========================================================================
 # Stereo detection and matching -> (u, v, d)
-# ==========================================================================
 @dataclass
 class StereoFeatures:
     u: np.ndarray            # px, relative to c_x, towards body +y
@@ -156,8 +117,8 @@ def _orb(n: int):
 
 
 def detect_points(gray, cfg: VisionConfig = CONFIG.vision) -> np.ndarray:
-    """Feature points (N, 2) in pixels, strongest first, at least min_corner_distance_px
-    apart and at most max_corners. cfg.detector: "sift" or "shi_tomasi"."""
+    """Feature points (N, 2) in pixels, strongest first, at least min_corner_distance_px apart and at
+    most max_corners. cfg.detector: "sift" or "shi_tomasi"."""
     if cfg.detector == "shi_tomasi":
         pts = cv2.goodFeaturesToTrack(gray, cfg.max_corners, cfg.corner_quality,
                                       cfg.min_corner_distance_px, blockSize=7)
@@ -186,8 +147,8 @@ def detect_points(gray, cfg: VisionConfig = CONFIG.vision) -> np.ndarray:
 
 
 def _coarse_matches(left, right, cfg: VisionConfig):
-    """ORB matches that satisfy the epipolar constraint - only used to get a
-    first disparity guess when no prior plane is available."""
+    """ORB matches that satisfy the epipolar constraint - only used to get a first disparity guess
+    when no prior plane is available."""
     orb = _orb(cfg.orb_features)
     kl, dl = orb.detectAndCompute(left, None)
     kr, dr = orb.detectAndCompute(right, None)
@@ -209,8 +170,7 @@ def _to_uv(x, y, calib: StereoCalibration):
 
 
 def global_disparity(left, right, cfg: VisionConfig = CONFIG.vision) -> float | None:
-    """One disparity for the whole image pair by phase correlation of downscaled images.
-    Needs no feature matches, so it also works where ORB matching fails."""
+    """One disparity for the whole image pair by phase correlation of downscaled images."""
     s = 0.25
     a = cv2.resize(left, None, fx=s, fy=s, interpolation=cv2.INTER_AREA).astype(np.float32)
     b = cv2.resize(right, None, fx=s, fy=s, interpolation=cv2.INTER_AREA).astype(np.float32)
@@ -223,8 +183,8 @@ def global_disparity(left, right, cfg: VisionConfig = CONFIG.vision) -> float | 
 
 
 def disparity_prior(left, right, calib: StereoCalibration, cfg: VisionConfig = CONFIG.vision):
-    """Rough disparity plane [a, b, c] and how far to search around it (px).
-    1) plane through ORB matches on the same row, 2) one global shift (phase correlation)."""
+    """Rough disparity plane [a, b, c] and how far to search around it (px). 1) plane through ORB
+    matches on the same row, 2) one global shift (phase correlation)."""
     coarse = _coarse_matches(left, right, cfg)
     if coarse is not None and len(coarse[1]) >= 8:
         cu, cv_ = _to_uv(coarse[0][:, 0], coarse[0][:, 1], calib)
@@ -245,18 +205,7 @@ def _parabola_peak(m1, m0, p1) -> float:
 
 def match_stereo(left, right, calib: StereoCalibration, cfg: VisionConfig = CONFIG.vision,
                  prior: np.ndarray | None = None) -> StereoFeatures:
-    """Features (cfg.detector) in the rectified left image, located in the right image.
-
-    Default ("ncc"): each feature's patch is searched ALONG ITS ROW in the right image
-    (normalised cross-correlation, +-2 rows of slack) around the disparity predicted by a
-    prior plane, with a sub-pixel peak fit. cfg.lk_refine = True adds a short
-    Lucas-Kanade refinement step (off by default). After
-    rectification a match can only lie on the same row, so this 1-D search does not
-    wander off to similar-looking texture like a free 2-D search can.
-
-    prior: [a, b, c] from the previous frame (fast, robust at 10 Hz). Without it, a prior
-    is estimated from ORB matches or, failing that, a global phase correlation.
-    """
+    """Features (cfg.detector) in the rectified left image, located in the right image."""
     if cfg.matcher == "lk":
         return _match_stereo_lk(left, right, calib, cfg, prior)
     empty = StereoFeatures(*(np.empty(0),) * 5)
@@ -361,11 +310,9 @@ def _match_stereo_lk(left, right, calib: StereoCalibration, cfg: VisionConfig = 
                           d[ok].astype(np.float64), pts[ok, 0], pts[ok, 1])
 
 
-# ==========================================================================
 # Disparity plane  d = a v + b u + c
-# ==========================================================================
 def design_matrix(u, v) -> np.ndarray:
-    """Phi = [v_i  u_i  1]  (report notation)."""
+    """Phi = [v_i  u_i  1]"""
     return np.column_stack([v, u, np.ones_like(u)])
 
 
@@ -374,8 +321,7 @@ RANSAC_MIN_DET = 100.0      # px^2, see ransac_inliers
 
 def ransac_inliers(Phi, d, thresh_px: float, iters: int,
                    rng: np.random.Generator) -> np.ndarray | None:
-    """Inlier mask of the best plane through random 3-feature samples, or None.
-    All samples are solved and scored at once (no Python loop)."""
+    """Inlier mask of the best plane through random 3-feature samples, or None."""
     idx = rng.integers(0, len(d), size=(iters, 3))
     A, b = Phi[idx], d[idx]
     # |det| = 2 x triangle area in the image (px^2): drops repeated / near-collinear samples
@@ -389,11 +335,7 @@ def ransac_inliers(Phi, d, thresh_px: float, iters: int,
 
 def ransac_plane(u, v, d, thresh_px: float, iters: int,
                  rng: np.random.Generator | None = None):
-    """Robust disparity plane. Returns (coef, inlier_mask) or None.
-
-    RANSAC, then twice: least-squares refit on the inliers and re-selection of the
-    inliers with the refined plane. coef is the second refit; the mask is selected with it.
-    """
+    """Robust disparity plane."""
     u, v, d = (np.asarray(x, dtype=np.float64) for x in (u, v, d))
     if len(d) < 3:
         return None
@@ -412,9 +354,7 @@ def ransac_plane(u, v, d, thresh_px: float, iters: int,
     return coef, inl
 
 
-# ==========================================================================
 # Plane -> normal -> roll / pitch
-# ==========================================================================
 def plane_to_normal(coef: np.ndarray, f: float, R_mount: np.ndarray | None = None) -> np.ndarray:
     """n_hat = [a, b, c/f] / ||[a, b, c/f]||   (body frame, pointing down)."""
     m = np.array([coef[0], coef[1], coef[2] / f], dtype=np.float64)
@@ -428,7 +368,7 @@ def normal_to_roll_pitch(n: np.ndarray) -> tuple[float, float]:
 
 
 def expected_normal(roll: float, pitch: float) -> np.ndarray:
-    """n = R^T [0 0 1]^T = [-sin(theta), sin(phi)cos(theta), cos(phi)cos(theta)]  (eq:normal)."""
+    """n = R^T [0 0 1]^T = [-sin(theta), sin(phi)cos(theta), cos(phi)cos(theta)]"""
     return np.array([-np.sin(pitch), np.sin(roll) * np.cos(pitch), np.cos(roll) * np.cos(pitch)])
 
 
@@ -445,9 +385,7 @@ def attitude_jacobian(coef: np.ndarray, f: float, R_mount: np.ndarray | None = N
     return J
 
 
-# ==========================================================================
 # Full measurement for the EKF
-# ==========================================================================
 @dataclass
 class AttitudeMeasurement:
     valid: bool                       # enough features -> use in the EKF update
@@ -524,20 +462,15 @@ def measure_from_features(feat: StereoFeatures, calib: StereoCalibration,
 def estimate_attitude(img0, img1, calib: StereoCalibration,
                       cfg: VisionConfig = CONFIG.vision,
                       prior: np.ndarray | None = None) -> AttitudeMeasurement:
-    """One stereo pair (raw images from camera 0 and 1) -> visual roll and pitch.
-
-    prior: coef [a, b, c] of the previous valid frame (optional, speeds up matching).
-    """
+    """One stereo pair (raw images from camera 0 and 1) -> visual roll and pitch. prior: coef [a, b,
+    c] of the previous valid frame (optional, speeds up matching)."""
     left, right = rectify_left_right(img0, img1, calib)
     feat = match_stereo(left, right, calib, cfg, prior)
     return measure_from_features(feat, calib, cfg)
 
 
-# ==========================================================================
-# Helpers for experiments / the report
-# ==========================================================================
 def synthetic_disparities(roll: float, pitch: float, h: float, B: float, f: float,
                           u: np.ndarray, v: np.ndarray) -> np.ndarray:
-    """d = B/h (n_x v + n_y u + n_z f) for a level ground plane (eq:dispplane)."""
+    """d = B/h (n_x v + n_y u + n_z f) for a level ground plane."""
     n = expected_normal(roll, pitch)
     return B / h * (n[0] * v + n[1] * u + n[2] * f)

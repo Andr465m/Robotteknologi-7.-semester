@@ -17,7 +17,7 @@ setup(
     install_requires=['setuptools'],
     zip_safe=True,
     maintainer='AAU ROB7 group 761',
-    maintainer_email='Andre_vester@yahoo.com',
+    maintainer_email='group761@example.com',
     description='GNSS-free attitude estimation (stereo + magnetometer + gyro), dead reckoning and '
                 'attitude flight for the rc_cessna_stereo',
     license='MIT',

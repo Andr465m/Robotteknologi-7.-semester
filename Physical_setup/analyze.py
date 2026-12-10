@@ -1,28 +1,9 @@
 """
-Offline evaluation of a recorded run against the stepper ground truth.
-Works on the Pi or any PC.
+Compare the visual roll/pitch of a recorded run with the stepper ground truth.
 
-    python analyze.py data/<run>
-    python analyze.py data/<run> --axis pitch --plot
+    python analyze.py data/<run> [--axis pitch] [--plot] [--no-offset]
 
-For every frame pair, vision.estimate_attitude() gives the visual roll and pitch
-(the report's disparity-plane method) and its covariance R_k. These are compared
-with the platform angle from the stepper log:
-
-  * The stepper drives ONE attitude angle (config.vision.rig_axis, or --axis):
-    "roll" if the motor axis is along body x, "pitch" if along body y.
-  * The platform's zero is not necessarily level, so a constant offset is fitted.
-    The sign of the stepper direction is fitted too (motor wiring is arbitrary).
-  * A free scale is also fitted and reported: a scale != 1 points to a
-    calibration error (e.g. a constant disparity offset), not to noise.
-  * The other angle should stay constant; its spread is reported.
-  * Consistency of R_k: the normalised error e/sigma should have RMS ~ 1.
-    >> 1 means R_k is too optimistic (the EKF would trust vision too much).
-
-  * --no-offset skips the offset fit, so a constant bias counts as error.
-
-Output: data/<run>/results.csv  (+ results.png with --plot)
-        (results_no_offset.* with --no-offset, *_no_lk.* when Lucas-Kanade is off, *_sift.* with SIFT)
+Writes data/<run>/results*.csv (and .png).
 """
 from __future__ import annotations
 

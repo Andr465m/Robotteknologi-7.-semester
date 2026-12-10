@@ -1,13 +1,9 @@
 """
-Diagnose why vision.py finds few or no stereo features in a recorded run.
+Show why vision.py finds few or no features in a recorded run.
 
-    python debug_stereo.py data/<run>                  # middle frame of the run
-    python debug_stereo.py data/<run> --frame 120 --height 0.6
+    python debug_stereo.py data/<run> [--frame 120] [--height 0.6]
 
-Prints what happens at each step of the matching and saves
-data/<run>/debug_rectified.jpg: the rectified left/right images side by side
-with horizontal lines. A ground feature must sit on the SAME line in both halves;
-if it does not, the calibration is off.
+Saves data/<run>/debug_rectified.jpg: a feature must be on the same row in both halves.
 """
 from __future__ import annotations
 
@@ -32,8 +28,7 @@ def stats(name, g):
 
 
 def rectified_rows(img0, img1, calib, pattern):
-    """Board corners in both images, mapped into the rectified frame.
-    Returns (dy, d): row difference and disparity per corner (px), or None."""
+    """Board corners in both images, mapped into the rectified frame."""
     from calibrate import find_corners
     g0 = img0 if img0.ndim == 2 else cv2.cvtColor(img0, cv2.COLOR_BGR2GRAY)
     g1 = img1 if img1.ndim == 2 else cv2.cvtColor(img1, cv2.COLOR_BGR2GRAY)

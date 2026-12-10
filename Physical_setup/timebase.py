@@ -1,13 +1,4 @@
-"""
-One shared clock for the whole system.
-
-libcamera stamps every frame with `SensorTimestamp` (ns, start of exposure)
-taken from the kernel's monotonic boot clock. The stepper log must use the
-same clock, otherwise ground truth and images cannot be matched.
-
-Run `python timebase.py` on the Pi together with the cameras
-(`camera.check_clock()`) to confirm the clocks agree.
-"""
+"""Clock shared with libcamera's SensorTimestamp, so the images and the stepper log match."""
 import time
 
 try:

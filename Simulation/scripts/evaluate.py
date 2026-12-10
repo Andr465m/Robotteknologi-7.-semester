@@ -76,7 +76,7 @@ def newest(folder, pattern):
     return max(files, key=os.path.getmtime) if files else None
 
 
-# ------------------------------------------------------------------- loading
+# loading
 def load_run(folder):
     """run_*.csv (monitor), nav_*.csv, phases_*.csv and experiment.json of one flight."""
     df = pd.read_csv(newest(folder, 'run_*.csv'))
@@ -108,7 +108,7 @@ def load_run(folder):
     return df, phases, nav, meta
 
 
-# ------------------------------------------------------------------- metrics
+# metrics
 def phase_metrics(df, phases):
     rows = []
     for p in phases.itertuples():
@@ -198,7 +198,7 @@ def load_bench(folder):
 
 
 def requirements(df, rows, segs, out_e, bench):
-    """Measured values for the technical requirements (report 4.3.2)."""
+    """Measured values for the technical requirements."""
     air = df[df.true_height > 50]
     drift = [r for r in rows if r['drift_on']]
     vis = air[air.vis_roll.notna()]
@@ -232,7 +232,7 @@ def requirements(df, rows, segs, out_e, bench):
     return req
 
 
-# ------------------------------------------------------------------- figures
+# figures
 def shade(ax, df, phases, label=True):
     if len(phases) < 2:
         return
@@ -436,7 +436,7 @@ def fig_paper_flight(df, folder):
     style()
 
 
-# -------------------------------------------------------------------- tables
+# tables
 def fmt(x, d=2):
     return '--' if x is None or (isinstance(x, float) and not math.isfinite(x)) else f'{x:.{d}f}'
 
@@ -471,7 +471,7 @@ def write_tables(out, rows, segs, req, meta):
     return '\n'.join(md)
 
 
-# ------------------------------------------------------------------ one run
+# one run
 def evaluate_run(folder, out, with_bench):
     df, phases, nav, meta = load_run(folder)
     rows = phase_metrics(df, phases)
@@ -501,7 +501,7 @@ def evaluate_run(folder, out, with_bench):
     print(f'written to {out}')
 
 
-# --------------------------------------------------------------- experiments
+# experiments
 def run_summary(folder):
     """Pattern-phase numbers of one experiment run, from its logs."""
     df, phases, nav, meta = load_run(folder)
@@ -630,7 +630,8 @@ def fig_gyro_bias_all(folders, root):
 
 
 def fig_paper_gyro_bias(folders, root):
-    """Single column: injected bias against the median and the range of the EKF estimates of all runs."""
+    """Single column: injected bias against the median and the range of the EKF estimates of all
+    runs."""
     runs = []
     for folder in folders:
         df, _, _, _ = load_run(folder)

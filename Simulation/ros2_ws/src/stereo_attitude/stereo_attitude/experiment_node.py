@@ -64,7 +64,8 @@ class Experiment(Scenario):
             time.sleep(0.2)
 
     def check_clock(self, limit=120.0):
-        """Sim-time timeouts cannot fire if the ROS clock stops: give up after `limit` s of wall time."""
+        """Sim-time timeouts cannot fire if the ROS clock stops: give up after `limit` s of wall
+        time."""
         now, wall = self.now(), time.monotonic()
         if now != getattr(self, 'clock_seen', None):
             self.clock_seen, self.clock_wall = now, wall

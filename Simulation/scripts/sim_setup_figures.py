@@ -1,18 +1,7 @@
 #!/usr/bin/env python3
-"""Illustrative figures of the methods in the simulated setup (report Section 6.2). No ROS or Gazebo.
+"""Illustrative figures of the simulated setup, from synthetic inputs.
 
     python3 sim_setup_figures.py --out <folder> [--only <name> ...]
-
-  stereo_geometry   a rolled aircraft over flat ground and the disparity across the image (eq. 5.50)
-  stereo_matching   matching along the rows of a rectified pair: row band, disparity range, ratio test
-  disparity_plane   RANSAC + least-squares plane fit in (u, v, d) and roll/pitch from its normal
-  terrain_slope     why sloping terrain under the footprint appears as an attitude error
-  ekf_cycle         gyro prediction, 1 Hz vision updates and the gyro bias estimate (AttitudeEKF)
-  delay_compensation  a delayed vision frame brought to the current time with the gyro
-  error_injection   the injected gyro bias (imu_drift, seed 1) and magnetometer offset (mag_iron)
-  terrain_worlds    the two evaluation maps with the camera footprint (map photos)
-
-Synthetic inputs, but the plane fit, the EKF and the delay buffer are the flight code.
 """
 import argparse
 import math
@@ -41,11 +30,11 @@ M_NED = np.array([16.5, 0.9, 47.6])           # Earth field of the AAU world [uT
 
 
 def normal(roll, pitch):
-    """Ground normal in the body frame, eq. 5.48."""
+    """Ground normal in the body frame."""
     return np.array([-math.sin(pitch), math.sin(roll) * math.cos(pitch), math.cos(roll) * math.cos(pitch)])
 
 
-# ----------------------------------------------------------------------------- stereo
+# stereo
 def fig_stereo_geometry(out):
     style()
     phi, h, b2 = math.radians(15.0), 10.0, 2.3
@@ -151,8 +140,8 @@ def fig_stereo_matching(out):
 
 
 def fig_disparity_plane(out, roll_deg=12.0, pitch_deg=4.0, h=1000.0):
-    """Synthetic features on a tilted ground plane (+ matching noise, mismatches and a roof),
-    fitted with fit_disparity_plane as in flight (full-resolution pixels)."""
+    """Synthetic features on a tilted ground plane (+ matching noise, mismatches and a roof), fitted
+    with fit_disparity_plane as in flight (full-resolution pixels)."""
     rng = np.random.default_rng(7)
     n_good, n_bad, n_roof = 260, 25, 30
     u = rng.uniform(-W / 2, W / 2, n_good)
@@ -218,7 +207,8 @@ def fig_disparity_plane(out, roll_deg=12.0, pitch_deg=4.0, h=1000.0):
 
 
 def fig_terrain_slope(out):
-    """Level aircraft over ground that slopes under the footprint: the fitted plane is tilted with it."""
+    """Level aircraft over ground that slopes under the footprint: the fitted plane is tilted with
+    it."""
     style()
     h, slope, ex = 1000.0, math.radians(3.0), 8.0       # ex: vertical exaggeration of the ground relief
     half = h * math.tan(HFOV / 2)
@@ -261,7 +251,7 @@ def fig_terrain_slope(out):
     save(fig, out, 'terrain_slope')
 
 
-# ----------------------------------------------------------------------------- EKF
+# EKF
 def make_ekf(sigma_vision_deg=1.0):
     return AttitudeEKF(0.002, 0.0005, np.diag(np.radians([sigma_vision_deg] * 2) ** 2), M_NED, 0.5, 0.1,
                        sigma_bias_jump=math.radians(0.6))
@@ -273,8 +263,8 @@ def manoeuvre(t):
 
 
 def synthetic_flight(t_end=110.0, rate=250.0, delay=0.9, compensate=True, seed=5):
-    """Gyro with a bias step from t = 0, vision (1 deg, 10 Hz, fused at 1 Hz, arriving `delay`
-    late), magnetometer at 10 Hz. Coordinated turn at 33 m/s. Runs the flight EKF classes."""
+    """Gyro with a bias step from t = 0, vision (1 deg, 10 Hz, fused at 1 Hz, arriving `delay` late),
+    magnetometer at 10 Hz."""
     rng = np.random.default_rng(seed)
     dt = 1.0 / rate
     t = np.arange(0, t_end, dt)
@@ -381,8 +371,7 @@ def fig_ekf_cycle(out):
 
 
 def fig_delay_compensation(out):
-    """One frame during the roll-in: taken at t_img, fused 0.9 s later. The tilt change since t_img,
-    integrated from the bias-corrected gyro, is added before the update."""
+    """One frame during the roll-in: taken at t_img, fused 0.9 s later."""
     s = synthetic_flight(delay=0.9)
     e = next(e for e in s['fused'] if 40.3 < e['t_img'] < 41.5)
     t, deg = s['t'], np.degrees
@@ -412,7 +401,7 @@ def fig_delay_compensation(out):
     save(fig, out, 'delay_compensation')
 
 
-# ----------------------------------------------------------------------------- errors
+# errors
 def injected_errors():
     """The imu_drift and mag_iron parameters of config/params.yaml."""
     import yaml
@@ -424,8 +413,8 @@ def injected_errors():
 
 
 def fig_error_injection(out, minutes=55.0):
-    """imu_drift: bias step + random walk at 250 Hz with the seed of params.yaml, as in every
-    flight; mag_iron offset. The values are read from config/params.yaml."""
+    """imu_drift: bias step + random walk at 250 Hz with the seed of params.yaml, as in every flight;
+    mag_iron offset."""
     step, walk_std, seed, hard, motor = injected_errors()
     dt = 1 / 250.0
     rng = np.random.default_rng(seed)
